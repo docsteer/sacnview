@@ -64,6 +64,7 @@ UniverseView::UniverseView(int universe, QWidget * parent)
     ui->sbCompareUniverse->setValue(universe + 1);
 
     m_sourceTableModel = new SACNSourceTableModel(this);
+    connect(m_sourceTableModel, &SACNSourceTableModel::soloChanged, ui->universeDisplay, &UniverseDisplay::filterByCid);
     QSortFilterProxyModel * sortProxy = new QSortFilterProxyModel(this);
     sortProxy->setSourceModel(m_sourceTableModel);
     ui->tableView->setModel(sortProxy);

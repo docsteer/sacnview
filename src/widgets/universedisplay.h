@@ -63,9 +63,11 @@ public:
     static const QColor & flickerHigherColor();
     static const QColor & flickerLowerColor();
     static const QColor & flickerChangedColor();
+    static QColor unpatchedColor();
 
 public slots:
     void pause();
+    void filterByCid(const CID & cid);
 
 private slots:
     void levelsChanged();
@@ -81,8 +83,6 @@ private:
     void updateUniverseCompare();
     void updateUniverseCompareTimer();
 
-private:
-
     sACNManager::tListener m_listener;
     sACNMergedSourceList m_sources;
     // Flicker and delta finder backing stores
@@ -94,6 +94,7 @@ private:
     int m_compareTimer = 0;
     bool m_flickerFinder = false;
     bool m_showChannelPriority = false;
+    CID m_soloCid;
 };
 
 #endif // UNIVERSEDISPLAY_H

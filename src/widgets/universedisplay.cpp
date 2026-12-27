@@ -93,6 +93,22 @@ const QColor & UniverseDisplay::flickerChangedColor()
     }
 }
 
+QColor UniverseDisplay::unpatchedColor()
+{
+    switch (Preferences::Instance().GetTheme())
+    {
+        default:
+        case Themes::LIGHT:
+        {
+            return QColor(Qt::white);
+        }
+        case Themes::DARK:
+        {
+            return QColor(Qt::black);
+        }
+    }
+}
+
 void UniverseDisplay::setUniverse(int universe)
 {
     // Don't search if we have already found, eg pause-continue
@@ -114,6 +130,12 @@ void UniverseDisplay::pause()
 {
     m_listener->disconnect(this);
     if (m_compareListener) m_compareListener->disconnect(this);
+}
+
+void UniverseDisplay::filterByCid(const CID & cid)
+{
+    m_soloCid = cid;
+    levelsChanged();
 }
 
 void UniverseDisplay::levelsChanged()
@@ -139,46 +161,70 @@ void UniverseDisplay::levelsChanged()
     m_sources = m_listener->mergedLevels();
 
     const Preferences & pref = Preferences::Instance();
-    for (int i = 0; i < m_sources.count(); ++i)
+    for (int addr = 0; addr < m_sources.count(); ++addr)
     {
-        if (m_sources[i].winningSource && i < m_sources[i].winningSource->slot_count)
-        {
-            QString cellText(pref.GetFormattedValue(m_sources[i].level));
-            if (m_showChannelPriority)
-            {
-                cellText.append('\n');
-                cellText.append(QString::number(m_sources[i].winningSource->priority_array[i]));
-            }
+        const auto & mergedData = m_sources[addr];
 
-            if (m_flickerFinder)
+        QString cellText;
+        QColor cellColor = unpatchedColor();
+        std::optional<int> level;
+        std::optional<int> priority;
+        if (mergedData.winningSource && addr < mergedData.winningSource->slot_count)
+        {
+            if (m_soloCid.isNull() || m_soloCid == mergedData.winningSource->src_cid)
             {
-                if (m_sources[i].level > m_compareLevels[i])
-                {
-                    setCellColor(i, flickerHigherColor());
-                    m_compareDifference[i] = 1;
-                }
-                else if (m_sources[i].level < m_compareLevels[i])
-                {
-                    setCellColor(i, flickerLowerColor());
-                    m_compareDifference[i] = 1;
-                }
-                else if (m_compareDifference[i] != 0)
-                {
-                    setCellColor(i, flickerChangedColor());
-                }
+                // Not filtering or filtered source is winning.
+                level = mergedData.level;
+                priority = mergedData.winningPriority;
+                cellColor = Preferences::Instance().colorForCID(mergedData.winningSource->src_cid);
             }
             else
             {
-                setCellColor(i, Preferences::Instance().colorForCID(m_sources[i].winningSource->src_cid));
+                // Pull level/priority from filtered source.
+                for (const auto source : mergedData.otherSources)
+                {
+                    if (source->src_cid == m_soloCid)
+                    {
+                        level = source->level_array[addr];
+                        priority = source->doing_per_channel ? source->priority_array[addr] : source->priority;
+                        cellColor = Preferences::Instance().colorForCID(source->src_cid);
+                        break;
+                    }
+                }
             }
-
-            setCellValue(i, cellText);
+            if (m_soloCid.isNull() && m_flickerFinder)
+            {
+                // Only show flicker finder colors when not soloing.
+                if (mergedData.level > m_compareLevels[addr])
+                {
+                    cellColor = flickerHigherColor();
+                    m_compareDifference[addr] = 1;
+                }
+                else if (mergedData.level < m_compareLevels[addr])
+                {
+                    cellColor = flickerLowerColor();
+                    m_compareDifference[addr] = 1;
+                }
+                else if (m_compareDifference[addr] != 0)
+                {
+                    cellColor = flickerChangedColor();
+                } else
+                {
+                    cellColor = unpatchedColor();
+                }
+            }
         }
-        else
+        if (level.has_value())
         {
-            setCellColor(i, Preferences::Instance().GetTheme() == Themes::LIGHT ? Qt::white : Qt::black);
-            setCellValue(i, QString());
+            cellText = pref.GetFormattedValue(*level);
+            if (m_showChannelPriority && priority.has_value())
+            {
+                cellText.append('\n');
+                cellText.append(QString::number(*priority));
+            }
         }
+        setCellColor(addr, cellColor);
+        setCellValue(addr, cellText);
     }
     update();
 }
@@ -272,7 +318,7 @@ void UniverseDisplay::setFlickerFinder(bool on)
 
         m_compareLevels = m_listener->mergedLevelsOnly();
         m_compareDifference.fill(0);
-        setAllCellColor(Preferences::Instance().GetTheme() == Themes::LIGHT ? Qt::white : Qt::black);
+        levelsChanged();
     }
     else
     {
