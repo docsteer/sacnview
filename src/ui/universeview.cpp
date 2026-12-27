@@ -86,6 +86,9 @@ UniverseView::UniverseView(int universe, QWidget * parent)
     // Allow the user to temporarily rearrange the columns
     ui->tableView->horizontalHeader()->setSectionsMovable(true);
 
+    // Sort sources by online status.
+    ui->tableView->sortByColumn(SACNSourceTableModel::COL_ONLINE, Qt::DescendingOrder);
+
     // Not running
     updateButtons(false);
 }

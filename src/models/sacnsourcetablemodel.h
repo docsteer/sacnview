@@ -27,6 +27,7 @@ public:
     // The column order in the source table
     enum SC_COLS
     {
+        COL_SOLO,
         COL_ONLINE,
         COL_NAME,
         COL_CID,
@@ -59,8 +60,6 @@ public:
         COL_TIME_SHORT,
         COL_TIME_LONG,
         COL_TIME_STATIC};
-
-public:
 
     SACNSourceTableModel(QObject * parent = nullptr);
     ~SACNSourceTableModel();
@@ -97,6 +96,10 @@ public:
     void resetSequenceCounters();
     void resetJumpsCounters();
     void resetCounters();
+    void setSolo(const CID& cid);
+
+Q_SIGNALS:
+    void soloChanged(const CID& cid);
 
 private Q_SLOTS:
     void sourceOnline(sACNSource * source);
@@ -165,6 +168,7 @@ private:
     std::vector<sACNManager::wListener> m_listeners;
     // Notes by CID as provided by SACNView user
     QMap<CID, QString> m_notes;
+    CID m_soloCid;
 
     // Interval shorter than expected
     FpsCounter::HistogramBucket m_shortInterval = std::chrono::milliseconds(19);
