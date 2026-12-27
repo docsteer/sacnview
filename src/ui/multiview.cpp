@@ -19,6 +19,7 @@ MultiView::MultiView(QWidget * parent)
     QSortFilterProxyModel * sortProxy = new QSortFilterProxyModel(this);
     sortProxy->setSourceModel(m_sourceTableModel);
     ui->sourceTableView->setModel(sortProxy);
+    ui->sourceTableView->setColumnHidden(SACNSourceTableModel::COL_SOLO, true);
     ui->sourceTableView->horizontalHeader()->resizeSections(QHeaderView::ResizeToContents);
 
     ui->spinUniverseMin->setMinimum(MIN_SACN_UNIVERSE);
