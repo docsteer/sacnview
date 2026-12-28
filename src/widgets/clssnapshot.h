@@ -11,6 +11,27 @@
 #include <QSpinBox>
 #include <QToolButton>
 
+struct SnapshotDiff
+{
+    Q_GADGET
+public:
+
+    /**
+     * Array of current levels.
+     */
+    std::array<int, MAX_DMX_ADDRESS> values{};
+
+    /**
+     * Array of changes relative to original snapshot.
+     *
+     * - < 0 = lower than original level.
+     * - > 0 = higher than original level.
+     * - 0 = changed but returned to original level.
+     * - std::nullopt = never changed.
+     */
+    std::array<std::optional<int>, MAX_DMX_ADDRESS> changes{};
+};
+
 class clsSnapshot : public QWidget
 {
     Q_OBJECT
@@ -78,6 +99,7 @@ signals:
     void snapshotTaken();
     void snapshotMatches();
     void snapshotDiffers();
+    void snapshotDiffChanged(const SnapshotDiff & snapshotDiff);
 
 public slots:
 
@@ -105,6 +127,7 @@ private:
     QSoundEffect * m_camera;
 
     bool m_backgroundMatches;
+    std::array<std::optional<int>, MAX_DMX_ADDRESS> m_backgroundChanges;
 };
 
 #endif // CLSSNAPSHOT_H

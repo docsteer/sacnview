@@ -186,11 +186,16 @@ void clsSnapshot::btnEnableClicked(bool value)
 
 void clsSnapshot::levelsChanged()
 {
-    QByteArray background;
+    SnapshotDiff currentDiff{
+        .changes = m_backgroundChanges,
+    };
 
-    int addr = 0;
-    for (auto merged : m_listener->mergedLevels())
+    const auto mergedLevels = m_listener->mergedLevels();
+    for (int addr = 0; addr < MAX_DMX_ADDRESS; ++addr)
     {
+        const auto & merged = addr < mergedLevels.size() ? mergedLevels[addr] : sACNMergedAddress();
+
+        // Check if snapshot data matches data from other sources.
         int level = 0;
         if ((merged.winningSource) && (merged.winningSource->src_cid == m_sender->cid()))
         {
@@ -230,20 +235,34 @@ void clsSnapshot::levelsChanged()
             // I'm not winning...
             level = merged.level;
         }
+        currentDiff.values[addr] = level;
 
-        background.append(level);
-
-        if (addr < MAX_DMX_ADDRESS) addr++;
+        // Calculate change.
+        auto & change = currentDiff.changes[addr];
+        const uint8_t snapLevel = addr < m_levelData.size() ? m_levelData[addr] : 0;
+        const auto levelDiff = 0 - (snapLevel - level);
+        if (levelDiff != 0 || change.has_value())
+        {
+            change = levelDiff;
+        }
     }
 
-    if ((background == m_levelData) != m_backgroundMatches)
+    const bool currentMatches = !(
+        currentDiff.values.size() != m_levelData.size()
+        || std::memcmp(currentDiff.values.data(), m_levelData.data(), currentDiff.values.size()) != 0);
+    if (currentMatches != m_backgroundMatches)
     {
-        m_backgroundMatches = (background == m_levelData);
+        m_backgroundMatches = currentMatches;
 
-        if (background == m_levelData)
-            emit snapshotMatches();
+        if (currentMatches)
+        {
+            Q_EMIT snapshotMatches();
+        }
         else
-            emit snapshotDiffers();
+        {
+            Q_EMIT snapshotDiffers();
+        }
+        Q_EMIT(snapshotDiffChanged(currentDiff));
     }
 
     updateIcons();
