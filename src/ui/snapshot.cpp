@@ -379,7 +379,6 @@ void Snapshot::on_tableWidget_itemSelectionChanged()
     {
         selectedRows.insert(index.row());
     }
-    qInfo() << "Selected rows:" << selectedRows;
 
     // Update remove row button.
     if ((m_state == stReadyPlayback) || (m_state == stReplay) || (m_state == stSetup))
@@ -397,7 +396,6 @@ void Snapshot::on_tableWidget_itemSelectionChanged()
     {
         const auto snap = m_snapshots.at(*selectedRows.begin());
         ui->liveView->setUniverse(snap->getUniverse());
-        qInfo() << "Selected universe:" << snap->getUniverse();
         const auto & levels = snap->getData();
         int addr = 0;
         for (; addr < levels.size(); ++addr)
