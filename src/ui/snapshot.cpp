@@ -245,6 +245,7 @@ void Snapshot::setState(state s)
             ui->lbTimer->hide();
             ui->btnAddRow->setEnabled(true);
             on_tableWidget_itemSelectionChanged();
+            ui->universeView->setCurrentIndex(0);
             break;
         case stCountDown5: Q_FALLTHROUGH();
         case stCountDown4: Q_FALLTHROUGH();
@@ -269,6 +270,7 @@ void Snapshot::setState(state s)
             ui->lbTimer->hide();
             ui->btnAddRow->setEnabled(true);
             on_tableWidget_itemSelectionChanged();
+            ui->universeView->setCurrentIndex(0);
             break;
         case stPlayback:
             ui->btnPlay->setEnabled(true);
@@ -276,6 +278,7 @@ void Snapshot::setState(state s)
             ui->lbTimer->hide();
             ui->btnAddRow->setEnabled(false);
             ui->btnRemoveRow->setEnabled(false);
+            ui->universeView->setCurrentIndex(1);
             break;
     }
     m_state = s;
@@ -370,10 +373,51 @@ void Snapshot::senderStopped()
 
 void Snapshot::on_tableWidget_itemSelectionChanged()
 {
+    // QItemSelectionModel's logic is unreliable, so build our own list of selected rows.
+    std::set<int> selectedRows;
+    for (const auto index : ui->tableWidget->selectionModel()->selectedIndexes())
+    {
+        selectedRows.insert(index.row());
+    }
+    qInfo() << "Selected rows:" << selectedRows;
+
+    // Update remove row button.
     if ((m_state == stReadyPlayback) || (m_state == stReplay) || (m_state == stSetup))
-        ui->btnRemoveRow->setEnabled(!ui->tableWidget->selectionModel()->selectedRows().isEmpty());
+    {
+        ui->btnRemoveRow->setEnabled(!selectedRows.empty());
+    }
     else
+    {
         ui->btnRemoveRow->setEnabled(false);
+    }
+
+    // Show levels in grid view.
+    const auto prefs = Preferences::Instance();
+    if (selectedRows.size() == 1)
+    {
+        const auto snap = m_snapshots.at(*selectedRows.begin());
+        ui->liveView->setUniverse(snap->getUniverse());
+        qInfo() << "Selected universe:" << snap->getUniverse();
+        const auto & levels = snap->getData();
+        int addr = 0;
+        for (; addr < levels.size(); ++addr)
+        {
+            ui->snapView->setCellValue(addr, prefs.GetFormattedValue(static_cast<uint8_t>(levels[addr])));
+        }
+        for (; addr < 512; ++addr)
+        {
+            // For incomplete snapshots, fill the remainder with empty cells.
+            ui->snapView->setCellValue(addr, {});
+        }
+    }
+    else
+    {
+        ui->liveView->setUniverse(0);
+        for (int addr = 0; addr < 512; ++addr)
+        {
+            ui->snapView->setCellValue(addr, {});
+        }
+    }
 }
 
 void Snapshot::updateMatchIcon()

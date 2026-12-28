@@ -24,6 +24,7 @@ public:
     void stopSnapshot();
 
     bool hasData() { return !m_levelData.isEmpty(); }
+    const QByteArray & getData() const { return m_levelData; }
 
     bool isPlaying() { return (m_sender ? m_sender->isSending() : false); }
 

@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>800</width>
+    <width>1131</width>
     <height>519</height>
    </rect>
   </property>
@@ -40,7 +40,7 @@
           <bool>false</bool>
          </property>
          <property name="selectionMode">
-          <enum>QAbstractItemView::SelectionMode::MultiSelection</enum>
+          <enum>QAbstractItemView::SelectionMode::ExtendedSelection</enum>
          </property>
          <property name="selectionBehavior">
           <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
@@ -260,19 +260,18 @@
        </item>
       </layout>
      </widget>
-     <widget class="UniverseDisplay" name="universeView" native="true">
-      <property name="sizePolicy">
-       <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
-        <horstretch>1</horstretch>
-        <verstretch>0</verstretch>
-       </sizepolicy>
-      </property>
+     <widget class="QStackedWidget" name="universeView">
       <property name="minimumSize">
        <size>
         <width>860</width>
         <height>306</height>
        </size>
       </property>
+      <property name="currentIndex">
+       <number>1</number>
+      </property>
+      <widget class="GridWidget" name="snapView"/>
+      <widget class="UniverseDisplay" name="liveView"/>
      </widget>
     </widget>
    </item>
@@ -293,6 +292,12 @@
    <class>QPushButton_RightClick</class>
    <extends>QPushButton</extends>
    <header>qpushbutton_rightclick.h</header>
+  </customwidget>
+  <customwidget>
+   <class>GridWidget</class>
+   <extends>QWidget</extends>
+   <header>gridwidget.h</header>
+   <container>1</container>
   </customwidget>
   <customwidget>
    <class>UniverseDisplay</class>
