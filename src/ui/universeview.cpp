@@ -378,6 +378,8 @@ void UniverseView::on_btnStartFlickerFinder_clicked()
             if (!result) return;
         }
         ui->universeDisplay->setFlickerFinder(true);
+        // Can't solo and flickerfinder at the same time.
+        m_sourceTableModel->setSolo({});
     }
 }
 
