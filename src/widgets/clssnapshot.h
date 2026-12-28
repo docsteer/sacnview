@@ -13,8 +13,11 @@
 
 struct SnapshotDiff
 {
-    Q_GADGET
-public:
+    friend bool operator==(const SnapshotDiff & lhs, const SnapshotDiff & rhs)
+    {
+        return lhs.values == rhs.values && lhs.changes == rhs.changes;
+    }
+    friend bool operator!=(const SnapshotDiff & lhs, const SnapshotDiff & rhs) { return !(lhs == rhs); }
 
     /**
      * Array of current levels.
@@ -47,7 +50,7 @@ public:
     bool hasData() { return !m_levelData.isEmpty(); }
     const QByteArray & getData() const { return m_levelData; }
 
-    bool isPlaying() { return (m_sender ? m_sender->isSending() : false); }
+    bool isPlaying() const { return (m_sender ? m_sender->isSending() : false); }
 
     quint16 getUniverse() { return m_universe; }
     void setUniverse(quint16 universe);
@@ -60,6 +63,7 @@ public:
     QWidget * getControlWidget() { return m_controlWidget; }
 
     bool isMatching() const { return m_backgroundMatches; }
+    const SnapshotDiff & getDiff() const { return m_backgroundDiff; }
 
     enum e_icons
     {
@@ -99,7 +103,7 @@ signals:
     void snapshotTaken();
     void snapshotMatches();
     void snapshotDiffers();
-    void snapshotDiffChanged(const SnapshotDiff & snapshotDiff);
+    void snapshotDiffChanged();
 
 public slots:
 
@@ -127,7 +131,7 @@ private:
     QSoundEffect * m_camera;
 
     bool m_backgroundMatches;
-    std::array<std::optional<int>, MAX_DMX_ADDRESS> m_backgroundChanges;
+    SnapshotDiff m_backgroundDiff;
 };
 
 #endif // CLSSNAPSHOT_H

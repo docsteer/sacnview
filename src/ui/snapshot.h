@@ -65,6 +65,7 @@ protected slots:
     void senderTimedOut();
     void senderStopped();
     void senderStarted();
+    void updateGrid(const clsSnapshot* snap);
     void updateMatchIcon();
 
 protected:
@@ -98,6 +99,7 @@ private:
     QList<clsSnapshot *> m_snapshots;
     quint16 m_firstUniverse;
     CID m_cid;
+    QMetaObject::Connection m_snapGridConnection;
 };
 
 #endif // SNAPSHOT_H

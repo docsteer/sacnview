@@ -260,18 +260,13 @@
        </item>
       </layout>
      </widget>
-     <widget class="QStackedWidget" name="universeView">
+     <widget class="GridWidget" name="snapView" native="true">
       <property name="minimumSize">
        <size>
         <width>860</width>
         <height>306</height>
        </size>
       </property>
-      <property name="currentIndex">
-       <number>1</number>
-      </property>
-      <widget class="GridWidget" name="snapView"/>
-      <widget class="UniverseDisplay" name="liveView"/>
      </widget>
     </widget>
    </item>
@@ -297,12 +292,6 @@
    <class>GridWidget</class>
    <extends>QWidget</extends>
    <header>gridwidget.h</header>
-   <container>1</container>
-  </customwidget>
-  <customwidget>
-   <class>UniverseDisplay</class>
-   <extends>QWidget</extends>
-   <header>universedisplay.h</header>
    <container>1</container>
   </customwidget>
  </customwidgets>

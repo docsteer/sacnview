@@ -186,10 +186,7 @@ void clsSnapshot::btnEnableClicked(bool value)
 
 void clsSnapshot::levelsChanged()
 {
-    SnapshotDiff currentDiff{
-        .changes = m_backgroundChanges,
-    };
-
+    SnapshotDiff currentDiff;
     const auto mergedLevels = m_listener->mergedLevels();
     for (int addr = 0; addr < MAX_DMX_ADDRESS; ++addr)
     {
@@ -238,18 +235,21 @@ void clsSnapshot::levelsChanged()
         currentDiff.values[addr] = level;
 
         // Calculate change.
-        auto & change = currentDiff.changes[addr];
-        const uint8_t snapLevel = addr < m_levelData.size() ? m_levelData[addr] : 0;
-        const auto levelDiff = 0 - (snapLevel - level);
-        if (levelDiff != 0 || change.has_value())
+        // Only consider changes if they come from a source (level = -1 means no source)
+        if (level >= 0)
         {
-            change = levelDiff;
+            const uint8_t snapLevel = addr < m_levelData.size() ? m_levelData[addr] : 0;
+            const auto levelDiff = 0 - (snapLevel - level);
+            if (levelDiff != 0 || m_backgroundDiff.changes[addr].has_value())
+            {
+                currentDiff.changes[addr] = levelDiff;
+            }
         }
     }
 
     const bool currentMatches = !(
         currentDiff.values.size() != m_levelData.size()
-        || std::memcmp(currentDiff.values.data(), m_levelData.data(), currentDiff.values.size()) != 0);
+        || std::memcmp(m_backgroundDiff.values.data(), m_levelData.data(), currentDiff.values.size()) != 0);
     if (currentMatches != m_backgroundMatches)
     {
         m_backgroundMatches = currentMatches;
@@ -262,7 +262,11 @@ void clsSnapshot::levelsChanged()
         {
             Q_EMIT snapshotDiffers();
         }
-        Q_EMIT(snapshotDiffChanged(currentDiff));
+    }
+    if (m_backgroundDiff != currentDiff)
+    {
+        m_backgroundDiff = currentDiff;
+        Q_EMIT(snapshotDiffChanged());
     }
 
     updateIcons();

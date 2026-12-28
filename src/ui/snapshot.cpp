@@ -245,7 +245,6 @@ void Snapshot::setState(state s)
             ui->lbTimer->hide();
             ui->btnAddRow->setEnabled(true);
             on_tableWidget_itemSelectionChanged();
-            ui->universeView->setCurrentIndex(0);
             break;
         case stCountDown5: Q_FALLTHROUGH();
         case stCountDown4: Q_FALLTHROUGH();
@@ -270,7 +269,6 @@ void Snapshot::setState(state s)
             ui->lbTimer->hide();
             ui->btnAddRow->setEnabled(true);
             on_tableWidget_itemSelectionChanged();
-            ui->universeView->setCurrentIndex(0);
             break;
         case stPlayback:
             ui->btnPlay->setEnabled(true);
@@ -278,7 +276,6 @@ void Snapshot::setState(state s)
             ui->lbTimer->hide();
             ui->btnAddRow->setEnabled(false);
             ui->btnRemoveRow->setEnabled(false);
-            ui->universeView->setCurrentIndex(1);
             break;
     }
     m_state = s;
@@ -390,12 +387,40 @@ void Snapshot::on_tableWidget_itemSelectionChanged()
         ui->btnRemoveRow->setEnabled(false);
     }
 
-    // Show levels in grid view.
-    const auto prefs = Preferences::Instance();
     if (selectedRows.size() == 1)
     {
         const auto snap = m_snapshots.at(*selectedRows.begin());
-        ui->liveView->setUniverse(snap->getUniverse());
+        updateGrid(snap);
+        m_snapGridConnection = connect(snap, &clsSnapshot::snapshotDiffChanged, [this, snap]() { updateGrid(snap); });
+    }
+    else
+    {
+        disconnect(m_snapGridConnection);
+        for (int addr = 0; addr < 512; ++addr)
+        {
+            ui->snapView->setCellValue(addr, {});
+        }
+    }
+}
+
+void Snapshot::updateGrid(const clsSnapshot * snap)
+{
+    const auto prefs = Preferences::Instance();
+    if (snap->isPlaying())
+    {
+        // Show background values colored by their difference to the snapshot values.
+        const auto & diff = snap->getDiff();
+        Q_ASSERT(diff.values.size() == diff.changes.size());
+        for (int addr = 0; addr < diff.values.size(); ++addr)
+        {
+            ui->snapView->setCellColor(addr, prefs.colorForFlicker(diff.changes[addr]));
+            ui->snapView->setCellValue(addr, prefs.GetFormattedValue(static_cast<uint8_t>(diff.values[addr])));
+        }
+    }
+    else
+    {
+        // Show snapshot values.
+        ui->snapView->setAllCellColor(prefs.colorForFlicker({}));
         const auto & levels = snap->getData();
         int addr = 0;
         for (; addr < levels.size(); ++addr)
@@ -405,14 +430,6 @@ void Snapshot::on_tableWidget_itemSelectionChanged()
         for (; addr < 512; ++addr)
         {
             // For incomplete snapshots, fill the remainder with empty cells.
-            ui->snapView->setCellValue(addr, {});
-        }
-    }
-    else
-    {
-        ui->liveView->setUniverse(0);
-        for (int addr = 0; addr < 512; ++addr)
-        {
             ui->snapView->setCellValue(addr, {});
         }
     }
