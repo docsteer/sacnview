@@ -413,8 +413,12 @@ void Snapshot::updateGrid(const clsSnapshot * snap)
         Q_ASSERT(diff.values.size() == diff.changes.size());
         for (int addr = 0; addr < diff.values.size(); ++addr)
         {
-            ui->snapView->setCellColor(addr, prefs.colorForFlicker(diff.changes[addr]));
-            ui->snapView->setCellValue(addr, prefs.GetFormattedValue(static_cast<uint8_t>(diff.values[addr])));
+            const auto cellColor = prefs.colorForFlicker(diff.changes[addr]);
+            ui->snapView->setCellColor(addr, cellColor);
+
+            const auto level = diff.values[addr];
+            const auto cellText = level < 0 ? QString() : prefs.GetFormattedValue(static_cast<uint8_t>(level));
+            ui->snapView->setCellValue(addr, cellText);
         }
     }
     else
