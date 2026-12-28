@@ -64,6 +64,7 @@ UniverseView::UniverseView(int universe, QWidget * parent)
     ui->sbCompareUniverse->setValue(universe + 1);
 
     m_sourceTableModel = new SACNSourceTableModel(this);
+    connect(m_sourceTableModel, &SACNSourceTableModel::soloChanged, ui->universeDisplay, &UniverseDisplay::filterByCid);
     QSortFilterProxyModel * sortProxy = new QSortFilterProxyModel(this);
     sortProxy->setSourceModel(m_sourceTableModel);
     ui->tableView->setModel(sortProxy);
@@ -85,6 +86,9 @@ UniverseView::UniverseView(int universe, QWidget * parent)
 
     // Allow the user to temporarily rearrange the columns
     ui->tableView->horizontalHeader()->setSectionsMovable(true);
+
+    // Sort sources by online status.
+    ui->tableView->sortByColumn(SACNSourceTableModel::COL_ONLINE, Qt::DescendingOrder);
 
     // Not running
     updateButtons(false);
@@ -374,6 +378,8 @@ void UniverseView::on_btnStartFlickerFinder_clicked()
             if (!result) return;
         }
         ui->universeDisplay->setFlickerFinder(true);
+        // Can't solo and flickerfinder at the same time.
+        m_sourceTableModel->setSolo({});
     }
 }
 

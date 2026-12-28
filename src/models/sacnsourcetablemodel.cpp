@@ -31,31 +31,58 @@ SACNSourceTableModel::~SACNSourceTableModel() {}
 
 Qt::ItemFlags SACNSourceTableModel::flags(const QModelIndex & index) const
 {
-    Qt::ItemFlags result = QAbstractTableModel::flags(index);
-    if (index.column() == COL_NOTES) result |= Qt::ItemIsEditable;
-    return result;
+    const Qt::ItemFlags result = QAbstractTableModel::flags(index);
+    switch (index.column())
+    {
+        case COL_SOLO: return result | Qt::ItemIsUserCheckable;
+        case COL_NOTES: return result | Qt::ItemIsEditable;
+        default: return result;
+    }
+    Q_UNREACHABLE();
 }
 
 bool SACNSourceTableModel::setData(const QModelIndex & index, const QVariant & value, int role)
 {
-    if (role != Qt::EditRole) return false;
-
     // Out of bounds
     if (index.row() < 0 || index.row() >= m_rows.size()) return false;
-
-    // Sequence and Jump counters can be reset
-    switch (index.column())
+    bool success = false;
+    if (role == Qt::EditRole)
     {
-        default: break;
-        case COL_NOTES:
+        // Sequence and Jump counters can be reset
+        switch (index.column())
         {
-            m_notes.insert(m_rows[index.row()].cid, value.toString());
+            case COL_NOTES:
+                m_notes.insert(m_rows[index.row()].cid, value.toString());
+                success = true;
+                break;
+            case COL_SEQ_ERR:
+                resetSequenceCounters();
+                success = true;
+                break;
+            case COL_JUMPS:
+                resetJumpsCounters();
+                success = true;
+                break;
+            default: break;
         }
-            return true;
-        case COL_SEQ_ERR: resetSequenceCounters(); break;
-        case COL_JUMPS: resetJumpsCounters(); break;
     }
-    return false;
+    else if (role == Qt::CheckStateRole)
+    {
+        switch (index.column())
+        {
+            case COL_SOLO:
+                setSolo(value == Qt::Checked ? m_rows[index.row()].cid : CID());
+                success = true;
+                break;
+            default: break;
+        }
+    }
+
+    if (success)
+    {
+        Q_EMIT(dataChanged(index, index));
+    }
+    return success;
 }
 
 QVariant SACNSourceTableModel::data(const QModelIndex & index, int role) const
@@ -70,6 +97,12 @@ QVariant SACNSourceTableModel::data(const QModelIndex & index, int role) const
     {
         case Qt::EditRole:
         case Qt::DisplayRole: return getDisplayData(rowData, index.column());
+        case Qt::CheckStateRole:
+            if (index.column() == COL_SOLO)
+            {
+                return rowData.cid == m_soloCid ? Qt::Checked : Qt::Unchecked;
+            }
+            break;
 
         case Qt::BackgroundRole: return getBackgroundData(rowData, index.column());
 
@@ -96,6 +129,7 @@ QVariant SACNSourceTableModel::data(const QModelIndex & index, int role) const
                 case COL_SLOTS:
                     return static_cast<Qt::Alignment::Int>(Qt::AlignVCenter | Qt::AlignRight);
                     // Flag
+                case COL_SOLO:
                 case COL_ONLINE:
                 case COL_IP:
                 case COL_PREVIEW:
@@ -301,6 +335,7 @@ QVariant SACNSourceTableModel::headerData(int section, Qt::Orientation orientati
                 switch (section)
                 {
                     default: break;
+                    case COL_SOLO: return tr("Solo");
                     case COL_NAME: return tr("Name");
                     case COL_ONLINE: return tr("Online");
                     case COL_CID: return tr("CID");
@@ -499,6 +534,18 @@ void SACNSourceTableModel::clearOffline()
             it = m_listeners.erase(it);
         }
     }
+
+    // Ensure that the solo'd source actually appears in the list.
+    const auto soloRow = std::find_if(
+        m_rows.cbegin(),
+        m_rows.cend(),
+        [this](const decltype(m_rows)::value_type & row) { return row.cid == m_soloCid; });
+    if (soloRow == m_rows.cend())
+    {
+        // Solo'd source no longer exists; cancel the solo.
+        setSolo(CID());
+    }
+
     endResetModel();
 }
 
@@ -556,6 +603,13 @@ void SACNSourceTableModel::resetCounters()
         row.histogram.clear();
     }
     emit dataChanged(index(0, TimingDetailColumns.front()), index(rowCount() - 1, COL_JUMPS));
+}
+
+void SACNSourceTableModel::setSolo(const CID & cid)
+{
+    m_soloCid = cid;
+    Q_EMIT(dataChanged(index(0, COL_SOLO), index(rowCount() - 1, COL_SOLO)));
+    Q_EMIT(soloChanged(cid));
 }
 
 void SACNSourceTableModel::sourceChanged(sACNSource * source)

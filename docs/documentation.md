@@ -45,6 +45,7 @@ The Universe View shows a complete sACN universe, including all sources which ar
 Sources are colour coded, and the colours correspond to the descriptions in the source table at the top.
 
 For each source, the following properties are displayed in the top table:
+* Solo - Check to show only this source. Uncheck to show the wining levels after merging all sources.
 * Name - the name the source advertises for itself
 * CID - The "Component Identifier", a unique identifier for the source
 * Priority - The configurable priority of the source. This determines what happens when multiple sources are present at the same time
