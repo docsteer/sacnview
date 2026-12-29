@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1131</width>
+    <width>1147</width>
     <height>519</height>
    </rect>
   </property>
@@ -22,9 +22,6 @@
     <widget class="QSplitter" name="splitter">
      <property name="orientation">
       <enum>Qt::Orientation::Horizontal</enum>
-     </property>
-     <property name="childrenCollapsible">
-      <bool>false</bool>
      </property>
      <widget class="QWidget" name="layoutWidget">
       <layout class="QVBoxLayout" name="verticalLayout">
@@ -260,13 +257,22 @@
        </item>
       </layout>
      </widget>
-     <widget class="GridWidget" name="snapView" native="true">
-      <property name="minimumSize">
-       <size>
-        <width>860</width>
-        <height>306</height>
-       </size>
+     <widget class="QGroupBox" name="gbSnapView">
+      <property name="alignment">
+       <set>Qt::AlignmentFlag::AlignCenter</set>
       </property>
+      <layout class="QVBoxLayout" name="verticalLayout_3">
+       <item>
+        <widget class="GridWidget" name="snapView" native="true">
+         <property name="minimumSize">
+          <size>
+           <width>860</width>
+           <height>306</height>
+          </size>
+         </property>
+        </widget>
+       </item>
+      </layout>
      </widget>
     </widget>
    </item>

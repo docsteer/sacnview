@@ -52,10 +52,10 @@ public:
 
     bool isPlaying() const { return (m_sender ? m_sender->isSending() : false); }
 
-    quint16 getUniverse() { return m_universe; }
+    quint16 getUniverse() const { return m_universe; }
     void setUniverse(quint16 universe);
 
-    quint8 getPriority() { return m_priority; }
+    quint8 getPriority() const { return m_priority; }
     void setPriority(quint8 priority);
 
     QSpinBox * getSbUniverse() { return m_sbUniverse; }

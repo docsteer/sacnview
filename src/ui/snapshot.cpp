@@ -395,6 +395,7 @@ void Snapshot::on_tableWidget_itemSelectionChanged()
     }
     else
     {
+        ui->gbSnapView->setTitle(tr("No Snapshot Selected"));
         disconnect(m_snapGridConnection);
         for (int addr = 0; addr < 512; ++addr)
         {
@@ -408,6 +409,8 @@ void Snapshot::updateGrid(const clsSnapshot * snap)
     const auto prefs = Preferences::Instance();
     if (snap->isPlaying())
     {
+        ui->gbSnapView->setTitle(tr("Compared With Background (Universe %1)").arg(snap->getUniverse()));
+
         // Show background values colored by their difference to the snapshot values.
         const auto & diff = snap->getDiff();
         Q_ASSERT(diff.values.size() == diff.changes.size());
@@ -423,6 +426,8 @@ void Snapshot::updateGrid(const clsSnapshot * snap)
     }
     else
     {
+        ui->gbSnapView->setTitle(tr("Snapshot Contents (Universe %1)").arg(snap->getUniverse()));
+
         // Show snapshot values.
         ui->snapView->setAllCellColor(prefs.colorForFlicker({}));
         const auto & levels = snap->getData();
