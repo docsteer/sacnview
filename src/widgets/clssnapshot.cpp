@@ -250,18 +250,18 @@ void clsSnapshot::levelsChanged()
 
     const bool currentMatches = !(
         currentDiff.values.size() != m_levelData.size()
-        || std::memcmp(m_backgroundDiff.values.data(), m_levelData.data(), currentDiff.values.size()) != 0);
+        || std::memcmp(currentDiff.values.data(), m_levelData.data(), currentDiff.values.size()) != 0);
     if (currentMatches != m_backgroundMatches)
     {
         m_backgroundMatches = currentMatches;
 
         if (currentMatches)
         {
-            Q_EMIT snapshotMatches();
+            Q_EMIT(snapshotMatches());
         }
         else
         {
-            Q_EMIT snapshotDiffers();
+            Q_EMIT(snapshotDiffers());
         }
     }
     if (m_backgroundDiff != currentDiff)
