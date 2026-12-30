@@ -97,6 +97,7 @@ public:
     int columnCount(const QModelIndex & parent) const override;
     QVariant data(const QModelIndex & index, int role) const override;
     bool setData(const QModelIndex & index, const QVariant & value, int role) override;
+    void sort(int columnIx, Qt::SortOrder order) override;
     QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
     bool insertRows(int beforeRow, int count, const QModelIndex & parent) override;
     bool removeRows(int startRow, int count, const QModelIndex & parent) override;

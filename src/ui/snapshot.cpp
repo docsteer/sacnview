@@ -313,6 +313,69 @@ bool SnapshotModel::setData(const QModelIndex & index, const QVariant & value, i
     return success;
 }
 
+void SnapshotModel::sort(int columnIx, Qt::SortOrder order)
+{
+    using ModelSnap = decltype(m_snapshots)::value_type;
+    const auto column = static_cast<Column>(columnIx);
+    std::function<bool(int, int)> op;
+    if (order == Qt::AscendingOrder)
+    {
+        op = std::less{};
+    }
+    else
+    {
+        op = std::greater{};
+    }
+
+    beginResetModel();
+    if (column == Column::ACTIONS)
+    {
+        std::sort(
+            m_snapshots.begin(),
+            m_snapshots.end(),
+            [&op](const ModelSnap & lhs, const ModelSnap & rhs)
+            {
+                if (lhs->hasData() != rhs->hasData())
+                {
+                    return op(lhs->hasData(), rhs->hasData());
+                }
+                return op(lhs->isPlaying(), rhs->isPlaying());
+            });
+    }
+    else if (column == Column::STATUS)
+    {
+        std::sort(
+            m_snapshots.begin(),
+            m_snapshots.end(),
+            [&op](const ModelSnap & lhs, const ModelSnap & rhs)
+            {
+                // These two fields mean the same thing for sorting purposes.
+                const auto lhsMatchable = lhs->hasData() && lhs->isPlaying();
+                const auto rhsMatchable = rhs->hasData() && rhs->isPlaying();
+                if (lhsMatchable != rhsMatchable)
+                {
+                    return op(lhsMatchable, rhsMatchable);
+                }
+                return op(lhs->isMatching(), rhs->isMatching());
+            });
+    }
+    else if (column == Column::UNIVERSE)
+    {
+        std::sort(
+            m_snapshots.begin(),
+            m_snapshots.end(),
+            [&op](const ModelSnap & lhs, const ModelSnap & rhs) { return op(lhs->getUniverse(), rhs->getUniverse()); });
+    }
+    else if (column == Column::PRIORITY)
+    {
+        std::sort(
+            m_snapshots.begin(),
+            m_snapshots.end(),
+            [&op](const ModelSnap & lhs, const ModelSnap & rhs) { return op(lhs->getPriority(), rhs->getPriority()); });
+    }
+    endResetModel();
+}
+
 QVariant SnapshotModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
     if (orientation == Qt::Horizontal)
