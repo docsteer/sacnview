@@ -31,7 +31,12 @@ bool SnapshotTransceiver::setUniverse(int universe)
 
     // Don't want notifications from old listener anymore, but other windows might still be using that listener so the
     // connections won't be auto-removed.
+    for (auto & connection : m_listenerConnections)
+    {
+        disconnect(connection);
+    }
     m_listenerConnections.clear();
+
     m_listener = sACNManager::Instance().getListener(universe);
     m_listenerConnections.emplace_back(
         connect(m_listener.data(), &sACNListener::levelsChanged, this, &SnapshotTransceiver::levelsChanged));
@@ -280,17 +285,7 @@ bool SnapshotModel::setData(const QModelIndex & index, const QVariant & value, i
     bool success = false;
     bool ok;
 
-    if (column == Column::ACTIONS)
-    {
-        switch (value.value<Action>())
-        {
-            case Action::SNAPSHOT: snap->takeSnapshot(); break;
-            case Action::PAUSE: snap->stopSnapshot(); break;
-            case Action::PLAY: snap->playSnapshot(); break;
-        }
-        success = true;
-    }
-    else if (column == Column::UNIVERSE)
+    if (column == Column::UNIVERSE)
     {
         const auto newUniverse = value.toInt(&ok);
         if (ok)
@@ -346,14 +341,28 @@ bool SnapshotModel::insertRows(int beforeRow, int count, const QModelIndex & par
     }
 
     beginInsertRows({}, beforeRow, beforeRow + count - 1);
-    for (int rowIx = beforeRow; rowIx < beforeRow + count - 1; ++rowIx)
+    for (int rowIx = beforeRow; rowIx < beforeRow + count; ++rowIx)
     {
-        m_snapshots.emplace(
+        auto snap = m_snapshots.emplace(
             m_snapshots.begin() + rowIx,
             new SnapshotTransceiver(
                 m_nextUniverse++,
                 m_cid,
                 tr("%1 - Snapshot").arg(Preferences::Instance().GetDefaultTransmitName())));
+
+        const auto rowUpdateIcons = [this, rowIx]() { updateIcons(rowIx); };
+        connect(snap->get(), &SnapshotTransceiver::senderStarted, this, rowUpdateIcons);
+        connect(snap->get(), &SnapshotTransceiver::senderStarted, this, &SnapshotModel::senderStarted);
+        connect(snap->get(), &SnapshotTransceiver::senderStopped, this, rowUpdateIcons);
+        connect(snap->get(), &SnapshotTransceiver::senderStopped, this, &SnapshotModel::senderStopped);
+        connect(snap->get(), &SnapshotTransceiver::senderTimedOut, this, rowUpdateIcons);
+        connect(snap->get(), &SnapshotTransceiver::senderTimedOut, this, &SnapshotModel::senderTimedOut);
+        connect(snap->get(), &SnapshotTransceiver::snapshotTaken, this, rowUpdateIcons);
+        connect(snap->get(), &SnapshotTransceiver::snapshotTaken, this, &SnapshotModel::snapshotTaken);
+        connect(snap->get(), &SnapshotTransceiver::snapshotMatches, this, rowUpdateIcons);
+        connect(snap->get(), &SnapshotTransceiver::snapshotMatches, this, &SnapshotModel::snapshotMatches);
+        connect(snap->get(), &SnapshotTransceiver::snapshotDiffers, this, rowUpdateIcons);
+        connect(snap->get(), &SnapshotTransceiver::snapshotDiffers, this, &SnapshotModel::snapshotDiffers);
     }
     endInsertRows();
     return true;
@@ -392,6 +401,66 @@ Qt::ItemFlags SnapshotModel::flags(const QModelIndex & index) const
     Q_UNREACHABLE();
 }
 
+const SnapshotTransceiver * SnapshotModel::getSnap(int row) const
+{
+    return m_snapshots.at(row).get();
+}
+
+bool SnapshotModel::isPlaying() const
+{
+    for (const auto & snap : m_snapshots)
+    {
+        if (snap->isPlaying())
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool SnapshotModel::isMatching() const
+{
+    for (const auto & snap : m_snapshots)
+    {
+        if (!snap->isMatching())
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void SnapshotModel::doAction(Action action)
+{
+    if (m_snapshots.empty())
+    {
+        return;
+    }
+
+    for (auto row = 0; row < m_snapshots.size(); ++row)
+    {
+        doAction(row, action);
+    }
+}
+
+void SnapshotModel::doAction(int row, Action action)
+{
+    if (row >= m_snapshots.size())
+    {
+        qWarning() << "Tried to do action" << action << "out of bounds";
+        return;
+    }
+
+    auto & snap = m_snapshots[row];
+    switch (action)
+    {
+        case Action::SNAPSHOT: snap->takeSnapshot(); break;
+        case Action::PAUSE: snap->stopSnapshot(); break;
+        case Action::PLAY: snap->playSnapshot(); break;
+    }
+    updateIcons(row);
+}
+
 bool SnapshotModel::hasUniverse(int universe) const
 {
     for (const auto & snap : m_snapshots)
@@ -403,6 +472,18 @@ bool SnapshotModel::hasUniverse(int universe) const
     }
 
     return false;
+}
+
+void SnapshotModel::updateIcons()
+{
+    Q_EMIT(dataChanged(
+        index(0, static_cast<int>(Column::ACTIONS)),
+        index(rowCount({}), static_cast<int>(Column::STATUS))));
+}
+
+void SnapshotModel::updateIcons(int row)
+{
+    Q_EMIT(dataChanged(index(row, static_cast<int>(Column::ACTIONS)), index(row, static_cast<int>(Column::STATUS))));
 }
 
 Snapshot::PlaybackBtn::PlaybackBtn(QWidget * parent)
@@ -453,16 +534,29 @@ Snapshot::Snapshot(int firstUniverse, QWidget * parent)
     , m_countdown(new QTimer(this))
     , m_camera(new QSoundEffect(this))
     , m_beep(new QSoundEffect(this))
-    , m_firstUniverse(firstUniverse)
+    , m_snapshotModel(new SnapshotModel(firstUniverse, this))
 {
     ui->setupUi(this);
-
-    m_cid = CID::CreateCid();
 
     m_camera->setSource(QUrl("qrc:/sound/camera.wav"));
     m_beep->setSource(QUrl("qrc:/sound/beep.wav"));
 
     connect(m_countdown, &QTimer::timeout, this, &Snapshot::counterTick);
+
+    ui->snapTable->setModel(m_snapshotModel);
+    connect(m_snapshotModel, &SnapshotModel::senderStarted, this, &Snapshot::senderStarted);
+    connect(m_snapshotModel, &SnapshotModel::senderStopped, this, &Snapshot::senderStopped);
+    connect(m_snapshotModel, &SnapshotModel::senderTimedOut, this, &Snapshot::senderTimedOut);
+    connect(m_snapshotModel, &SnapshotModel::snapshotTaken, this, [this]() { ui->btnPlay->setEnabled(true); });
+    connect(m_snapshotModel, &SnapshotModel::snapshotMatches, this, &Snapshot::updateMatchIcon);
+    connect(m_snapshotModel, &SnapshotModel::snapshotDiffers, this, &Snapshot::updateMatchIcon);
+    connect(m_snapshotModel, &SnapshotModel::rowsInserted, this, &Snapshot::onSnapshotCountChanged);
+    connect(m_snapshotModel, &SnapshotModel::modelReset, this, &Snapshot::onSnapshotCountChanged);
+    connect(
+        ui->snapTable->selectionModel(),
+        &QItemSelectionModel::selectionChanged,
+        this,
+        &Snapshot::onSnapTableSelectionChanged);
 
     setState(stSetup);
 }
@@ -488,8 +582,7 @@ Snapshot::state & operator++(Snapshot::state & s) // Prefix
 
 void Snapshot::on_btnAddRow_clicked()
 {
-    auto universe = m_snapshots.isEmpty() ? m_firstUniverse : m_snapshots.last()->getUniverse() + 1;
-    addUniverse(universe);
+    m_snapshotModel->insertRow(m_snapshotModel->rowCount({}));
 }
 
 void Snapshot::on_btnAddRow_rightClicked()
@@ -507,38 +600,56 @@ void Snapshot::on_btnAddRow_rightClicked()
 
     // Decode the string range of universes
     auto strList = rawInput.split(",", Qt::SkipEmptyParts);
-    QList<quint16> universeList;
+    std::set<int> universeList;
     for (const auto & item : std::as_const(strList))
     {
         if (item.contains("-"))
         {
             // Ranges
             auto strRange = item.split("-", Qt::SkipEmptyParts);
-            auto first = strRange.first().toUInt(&ok);
-            if (!ok) continue;
-            auto last = strRange.last().toUInt(&ok);
-            if (!ok) continue;
-            if (first > last) std::swap(first, last);
-            for (unsigned int universe = first; universe <= last; ++universe)
+            auto first = strRange.first().toInt(&ok);
+            if (!ok)
+            {
+                continue;
+            }
+            auto last = strRange.last().toInt(&ok);
+            if (!ok)
+            {
+                continue;
+            }
+            if (first > last)
+            {
+                std::swap(first, last);
+            }
+            for (auto universe = first; universe <= last; ++universe)
             {
                 if (universe >= MIN_SACN_UNIVERSE && universe <= MAX_SACN_UNIVERSE)
-                    if (!universeList.contains(universe)) universeList << universe;
+                {
+                    if (!universeList.contains(universe))
+                    {
+                        universeList.insert(universe);
+                    }
+                }
             }
         }
         else
         {
             // Singles
-            auto universe = item.toUInt(&ok);
+            auto universe = item.toInt(&ok);
             if (ok && universe >= MIN_SACN_UNIVERSE && universe <= MAX_SACN_UNIVERSE)
-                if (!universeList.contains(universe)) universeList << universe;
+            {
+                if (!universeList.contains(universe))
+                {
+                    universeList.insert(universe);
+                }
+            }
         }
     }
-    std::sort(universeList.begin(), universeList.end());
 
     qDebug() << "Snapshot add list raw" << rawInput;
     qDebug() << "Snapshot add list parsed" << universeList;
 
-    if (universeList.count() >= 100)
+    if (universeList.size() >= 100)
     {
         auto warningReply = QMessageBox::warning(
             this,
@@ -552,8 +663,9 @@ void Snapshot::on_btnAddRow_rightClicked()
     }
 
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    for (const auto universe : std::as_const(universeList))
+    for (const auto universe : universeList)
     {
+        // Do this one at a time to avoid slowdown when starting up many sources/receivers.
         addUniverse(universe);
         QCoreApplication::processEvents();
     }
@@ -563,65 +675,41 @@ void Snapshot::on_btnAddRow_rightClicked()
 void Snapshot::on_btnRemoveRow_clicked()
 {
     // Get selected rows
-    QList<int> rows;
-    for (const auto & selection : ui->tableWidget->selectionModel()->selectedRows())
+    std::set<int> rows;
+    for (const auto & selection : ui->snapTable->selectionModel()->selectedRows())
     {
-        rows << selection.row();
+        rows.insert(selection.row());
     }
-
-    // Sort backwards
-    std::sort(rows.rbegin(), rows.rend());
 
     // Remove from bottom
-    for (const auto & row : std::as_const(rows))
+    for (auto row = rows.crbegin(); row != rows.crend(); ++row)
     {
-        for (const auto snap : std::as_const(m_snapshots))
-        {
-
-            if (snap->getControlWidget() == ui->tableWidget->cellWidget(row, COL_BUTTON))
-            {
-                ui->tableWidget->removeRow(row);
-                m_snapshots.removeOne(snap);
-                snap->deleteLater();
-                break;
-            }
-        }
+        m_snapshotModel->removeRow(*row);
     }
-    ui->tableWidget->clearSelection();
-    ui->btnSnapshot->setEnabled(ui->tableWidget->rowCount() > 0);
+    ui->btnSnapshot->setEnabled(m_snapshotModel->rowCount({}) > 0);
     setState(stSetup);
 }
 
 void Snapshot::addUniverse(quint16 universe)
 {
-    if (universe < MIN_SACN_UNIVERSE || universe > MAX_SACN_UNIVERSE) return;
+    if (universe < MIN_SACN_UNIVERSE || universe > MAX_SACN_UNIVERSE)
+    {
+        qWarning() << "Tried to add universe" << universe << "out of range";
+        return;
+    }
 
     // Check it's not a duplicate
-    for (const auto & snapshot : std::as_const(m_snapshots))
+    if (m_snapshotModel->hasUniverse(universe))
     {
-        if (snapshot->getUniverse() == universe) return;
+        return;
     }
 
     // Add new snapshot item
-    int row = ui->tableWidget->rowCount();
-    ui->tableWidget->setRowCount(row + 1);
-
-    QString name = Preferences::Instance().GetDefaultTransmitName() + tr(" - Snapshot");
-    clsSnapshot * snap = new clsSnapshot(universe, m_cid, name, this);
-
-    connect(snap, &clsSnapshot::senderStarted, this, &Snapshot::senderStarted);
-    connect(snap, &clsSnapshot::senderStopped, this, &Snapshot::senderStopped);
-    connect(snap, &clsSnapshot::senderTimedOut, this, &Snapshot::senderTimedOut);
-    connect(snap, &clsSnapshot::snapshotTaken, this, [this]() { ui->btnPlay->setEnabled(true); });
-    connect(snap, &clsSnapshot::snapshotMatches, this, &Snapshot::updateMatchIcon);
-    connect(snap, &clsSnapshot::snapshotDiffers, this, &Snapshot::updateMatchIcon);
-    ui->tableWidget->setCellWidget(row, COL_BUTTON, snap->getControlWidget());
-    ui->tableWidget->setCellWidget(row, COL_UNIVERSE, snap->getSbUniverse());
-    ui->tableWidget->setCellWidget(row, COL_PRIORITY, snap->getSbPriority());
-
-    setState(stSetup);
-
-    m_snapshots.append(snap);
+    m_snapshotModel->insertRow(m_snapshotModel->rowCount({}));
+    m_snapshotModel->setData(
+        m_snapshotModel->index(m_snapshotModel->rowCount({}) - 1, static_cast<int>(SnapshotModel::Column::UNIVERSE)),
+        universe,
+        Qt::EditRole);
 }
 
 void Snapshot::setState(state s)
@@ -638,10 +726,10 @@ void Snapshot::setState(state s)
     {
         case stSetup:
             ui->btnPlay->setEnabled(false);
-            ui->btnSnapshot->setEnabled(ui->tableWidget->rowCount() > 0);
+            ui->btnSnapshot->setEnabled(m_snapshotModel->rowCount({}) > 0);
             ui->lbTimer->hide();
             ui->btnAddRow->setEnabled(true);
-            on_tableWidget_itemSelectionChanged();
+            onSnapTableSelectionChanged();
             break;
         case stCountDown5: Q_FALLTHROUGH();
         case stCountDown4: Q_FALLTHROUGH();
@@ -665,7 +753,7 @@ void Snapshot::setState(state s)
             ui->btnSnapshot->setEnabled(true);
             ui->lbTimer->hide();
             ui->btnAddRow->setEnabled(true);
-            on_tableWidget_itemSelectionChanged();
+            onSnapTableSelectionChanged();
             break;
         case stPlayback:
             ui->btnPlay->setEnabled(true);
@@ -693,18 +781,21 @@ void Snapshot::on_btnSnapshot_pressed()
 
 void Snapshot::btnPlay_update(bool updateState)
 {
-    bool displayPause = false;
-    for (const auto snap : std::as_const(m_snapshots))
-        if (snap->isPlaying()) displayPause = true;
-    if (displayPause)
+    if (m_snapshotModel->isPlaying())
     {
         ui->btnPlay->setPause();
-        if (updateState && m_state != stPlayback) setState(stPlayback);
+        if (updateState && m_state != stPlayback)
+        {
+            setState(stPlayback);
+        }
     }
     else
     {
         ui->btnPlay->setPlay();
-        if (updateState && m_state != stReplay) setState(stReplay);
+        if (updateState && m_state != stReplay)
+        {
+            setState(stReplay);
+        }
     }
 }
 
@@ -724,26 +815,23 @@ void Snapshot::on_btnPlay_pressed()
 
 void Snapshot::saveSnapshot()
 {
-    for (const auto snap : std::as_const(m_snapshots)) snap->takeSnapshot();
+    m_snapshotModel->doAction(SnapshotModel::Action::SNAPSHOT);
 }
 
 void Snapshot::playSnapshot()
 {
-    for (const auto snap : std::as_const(m_snapshots)) snap->playSnapshot();
+    m_snapshotModel->doAction(SnapshotModel::Action::PLAY);
 }
 
 void Snapshot::stopSnapshot()
 {
-    for (const auto snap : std::as_const(m_snapshots)) snap->stopSnapshot();
+    m_snapshotModel->doAction(SnapshotModel::Action::PAUSE);
 }
 
 void Snapshot::resizeEvent(QResizeEvent * event)
 {
     QWidget::resizeEvent(event);
-
-    int width = (ui->tableWidget->width() - 60) / 2;
-    ui->tableWidget->setColumnWidth(0, 60);
-    ui->tableWidget->setColumnWidth(1, width - 3);
+    ui->snapTable->resizeColumnsToContents();
 }
 
 void Snapshot::senderTimedOut()
@@ -765,11 +853,11 @@ void Snapshot::senderStopped()
     btnPlay_update(true);
 }
 
-void Snapshot::on_tableWidget_itemSelectionChanged()
+void Snapshot::onSnapTableSelectionChanged()
 {
     // QItemSelectionModel's logic is unreliable, so build our own list of selected rows.
     std::set<int> selectedRows;
-    for (const auto index : ui->tableWidget->selectionModel()->selectedIndexes())
+    for (const auto index : ui->snapTable->selectionModel()->selectedIndexes())
     {
         selectedRows.insert(index.row());
     }
@@ -786,25 +874,39 @@ void Snapshot::on_tableWidget_itemSelectionChanged()
 
     if (selectedRows.size() == 1)
     {
-        const auto snap = m_snapshots.at(*selectedRows.begin());
+        const auto snap = m_snapshotModel->getSnap(*selectedRows.begin());
+        disconnect(m_snapGridConnection);
+        m_snapGridConnection = connect(
+            snap,
+            &SnapshotTransceiver::snapshotDiffChanged,
+            [this, snap]() { updateGrid(snap); });
         updateGrid(snap);
-        m_snapGridConnection = connect(snap, &clsSnapshot::snapshotDiffChanged, [this, snap]() { updateGrid(snap); });
     }
     else
     {
         ui->gbSnapView->setTitle(tr("No Snapshot Selected"));
         disconnect(m_snapGridConnection);
+        updateGrid(nullptr);
+    }
+}
+
+void Snapshot::onSnapshotCountChanged()
+{
+    setState(stSetup);
+}
+
+void Snapshot::updateGrid(const SnapshotTransceiver * snap)
+{
+    const auto prefs = Preferences::Instance();
+    if (snap == nullptr)
+    {
+        ui->snapView->setAllCellColor(prefs.colorForFlicker({}));
         for (int addr = 0; addr < 512; ++addr)
         {
             ui->snapView->setCellValue(addr, {});
         }
     }
-}
-
-void Snapshot::updateGrid(const clsSnapshot * snap)
-{
-    const auto prefs = Preferences::Instance();
-    if (snap->isPlaying())
+    else if (snap->isPlaying())
     {
         ui->gbSnapView->setTitle(tr("Compared With Background (Universe %1)").arg(snap->getUniverse()));
 
@@ -845,9 +947,7 @@ void Snapshot::updateMatchIcon()
 {
     if (m_state == stPlayback)
     {
-        bool allmatch = true;
-        for (const auto snap : std::as_const(m_snapshots)) allmatch &= snap->isMatching();
-        if (allmatch)
+        if (m_snapshotModel->isMatching())
         {
             ui->lblMatching->setPixmap(QPixmap(":/icons/ledgreen.png"));
             ui->lblMatching->setToolTip(tr("All sources <i>match</i> the background levels"));

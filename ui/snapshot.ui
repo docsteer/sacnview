@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1147</width>
+    <width>1191</width>
     <height>519</height>
    </rect>
   </property>
@@ -26,18 +26,12 @@
      <widget class="QWidget" name="layoutWidget">
       <layout class="QVBoxLayout" name="verticalLayout">
        <item>
-        <widget class="QTableWidget" name="tableWidget">
+        <widget class="QTableView" name="snapTable">
          <property name="sizePolicy">
-          <sizepolicy hsizetype="MinimumExpanding" vsizetype="MinimumExpanding">
+          <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
            <horstretch>0</horstretch>
            <verstretch>1</verstretch>
           </sizepolicy>
-         </property>
-         <property name="minimumSize">
-          <size>
-           <width>300</width>
-           <height>0</height>
-          </size>
          </property>
          <property name="showDropIndicator" stdset="0">
           <bool>false</bool>
@@ -48,24 +42,12 @@
          <property name="selectionBehavior">
           <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
          </property>
-         <attribute name="verticalHeaderVisible">
+         <attribute name="horizontalHeaderStretchLastSection">
           <bool>true</bool>
          </attribute>
-         <column>
-          <property name="text">
-           <string/>
-          </property>
-         </column>
-         <column>
-          <property name="text">
-           <string>Universe</string>
-          </property>
-         </column>
-         <column>
-          <property name="text">
-           <string>Priority</string>
-          </property>
-         </column>
+         <attribute name="verticalHeaderHighlightSections">
+          <bool>true</bool>
+         </attribute>
         </widget>
        </item>
        <item>

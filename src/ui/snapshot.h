@@ -3,7 +3,6 @@
 
 #include "clssnapshot.h"
 #include "consts.h"
-#include "scoped_connection.h"
 #include "streamingacn.h"
 
 #include <QAbstractTableModel>
@@ -59,7 +58,7 @@ private:
     QByteArray m_levelData;
     sACNManager::tSender m_sender;
     sACNManager::tListener m_listener;
-    std::vector<ScopedConnection> m_listenerConnections;
+    std::vector<QMetaObject::Connection> m_listenerConnections;
     bool m_backgroundMatches = false;
     SnapshotDiff m_backgroundDiff;
 
@@ -103,13 +102,33 @@ public:
     bool removeRows(int startRow, int count, const QModelIndex & parent) override;
     Qt::ItemFlags flags(const QModelIndex & index) const override;
 
+    const SnapshotTransceiver * getSnap(int row) const;
+
+    bool isPlaying() const;
+    bool isMatching() const;
+    void doAction(Action action);
+    void doAction(int row, Action action);
+
+    bool hasUniverse(int universe) const;
+
+Q_SIGNALS:
+    void senderStarted();
+    void senderStopped();
+    void senderTimedOut();
+    void snapshotTaken();
+    void snapshotMatches();
+    void snapshotDiffers();
+
 private:
 
     std::vector<std::unique_ptr<SnapshotTransceiver, QScopedPointerDeleteLater>> m_snapshots;
     int m_nextUniverse;
     CID m_cid;
 
-    bool hasUniverse(int universe) const;
+
+private Q_SLOTS:
+    void updateIcons();
+    void updateIcons(int row);
 };
 
 class Snapshot : public QWidget
@@ -164,7 +183,7 @@ protected slots:
     void senderTimedOut();
     void senderStopped();
     void senderStarted();
-    void updateGrid(const clsSnapshot* snap);
+    void updateGrid(const SnapshotTransceiver * snap);
     void updateMatchIcon();
 
 protected:
@@ -172,7 +191,8 @@ protected:
     virtual void resizeEvent(QResizeEvent * event);
 
 private slots:
-    void on_tableWidget_itemSelectionChanged();
+    void onSnapTableSelectionChanged();
+    void onSnapshotCountChanged();
 
 private:
 
@@ -195,9 +215,7 @@ private:
     QTimer * m_countdown;
     state m_state;
     QSoundEffect *m_camera, *m_beep;
-    QList<clsSnapshot *> m_snapshots;
-    quint16 m_firstUniverse;
-    CID m_cid;
+    SnapshotModel * m_snapshotModel;
     QMetaObject::Connection m_snapGridConnection;
 };
 
