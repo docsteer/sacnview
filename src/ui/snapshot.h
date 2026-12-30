@@ -1,20 +1,44 @@
 #ifndef SNAPSHOT_H
 #define SNAPSHOT_H
 
-#include "clssnapshot.h"
 #include "consts.h"
 #include "streamingacn.h"
-
+#include "sacnsender.h"
+#include "sacnlistener.h"
 #include <QAbstractTableModel>
 #include <QLabel>
 #include <QSoundEffect>
 #include <QStyledItemDelegate>
-#include <QWidget>
+#include <QToolButton>
 
 namespace Ui
 {
     class Snapshot;
 }
+
+struct SnapshotDiff
+{
+    friend bool operator==(const SnapshotDiff & lhs, const SnapshotDiff & rhs)
+    {
+        return lhs.values == rhs.values && lhs.changes == rhs.changes;
+    }
+    friend bool operator!=(const SnapshotDiff & lhs, const SnapshotDiff & rhs) { return !(lhs == rhs); }
+
+    /**
+     * Array of current levels.
+     */
+    std::array<int, MAX_DMX_ADDRESS> values{};
+
+    /**
+     * Array of changes relative to original snapshot.
+     *
+     * - < 0 = lower than original level.
+     * - > 0 = higher than original level.
+     * - 0 = changed but returned to original level.
+     * - std::nullopt = never changed.
+     */
+    std::array<std::optional<int>, MAX_DMX_ADDRESS> changes{};
+};
 
 /**
  * Hold a source/receiver combo for SnapshotModel.

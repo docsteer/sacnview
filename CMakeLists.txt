@@ -90,7 +90,6 @@ set(SACNVIEW_HEADERS
     src/ipc.h
     src/sacn/sacndiscovery.h
     src/models/sacndiscoveredsourcelistmodel.h
-    src/widgets/clssnapshot.h
     src/sacn/fpscounter.h
     src/widgets/grideditwidget.h
     src/ui/multiview.h
@@ -151,7 +150,6 @@ set(SACNVIEW_SOURCES
     src/widgets/steppedspinbox.cpp
     src/widgets/universedisplay.cpp
     src/widgets/gridwidget.cpp
-    src/widgets/clssnapshot.cpp
     src/widgets/grideditwidget.cpp
     src/widgets/glscopewidget.cpp
     src/models/sacnsourcetablemodel.cpp

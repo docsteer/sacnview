@@ -1,7 +1,6 @@
 #include "snapshot.h"
 #include "consts.h"
 #include "preferences.h"
-#include "snapshot.h"
 #include "ui_snapshot.h"
 #include <QInputDialog>
 #include <QMessageBox>
@@ -588,6 +587,22 @@ QWidget * SnapshotTableDelegate::createEditor(
     {
         return new QPushButton(parent);
     }
+    else if (column == SnapshotModel::Column::UNIVERSE)
+    {
+        auto editor = qobject_cast<QSpinBox *>(QStyledItemDelegate::createEditor(parent, option, index));
+        Q_ASSERT(editor);
+        editor->setMinimum(MIN_SACN_UNIVERSE);
+        editor->setMaximum(MAX_SACN_UNIVERSE);
+        return editor;
+    }
+    else if (column == SnapshotModel::Column::PRIORITY)
+    {
+        auto editor = qobject_cast<QSpinBox *>(QStyledItemDelegate::createEditor(parent, option, index));
+        Q_ASSERT(editor);
+        editor->setMinimum(MIN_SACN_PRIORITY);
+        editor->setMaximum(MAX_SACN_PRIORITY);
+        return editor;
+    }
 
     return QStyledItemDelegate::createEditor(parent, option, index);
 }
@@ -978,15 +993,11 @@ void Snapshot::senderTimedOut()
 
 void Snapshot::senderStarted()
 {
-    //    clsSnapshot *snap = dynamic_cast<clsSnapshot *>(sender());
-    //    if (!snap) return;
     btnPlay_update(true);
 }
 
 void Snapshot::senderStopped()
 {
-    //    clsSnapshot *snap = dynamic_cast<clsSnapshot *>(sender());
-    //    if (!snap) return;
     btnPlay_update(true);
 }
 
