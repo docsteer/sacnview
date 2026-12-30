@@ -246,7 +246,11 @@ QVariant SnapshotModel::data(const QModelIndex & index, int role) const
         }
         else if (role == Qt::ToolTipRole)
         {
-            if (snap->isMatching())
+            if (!snap->hasData() || !snap->isPlaying())
+            {
+                return {};
+            }
+            else if (snap->isMatching())
             {
                 return tr("The snapshot <i>matches</i> the other sources in this universe");
             }
@@ -560,16 +564,12 @@ void SnapshotTableDelegate::paint(QPainter * painter, const QStyleOptionViewItem
     if (column == SnapshotModel::Column::ACTIONS)
     {
         const auto action = index.data(Qt::EditRole).value<SnapshotModel::Action>();
-        auto editor = qobject_cast<QPushButton *>(createEditor(nullptr, option, index));
-        setEditorData(editor, index);
         QStyleOptionButton buttonOption;
-        buttonOption.initFrom(editor);
         buttonOption.icon = actionIcon(action);
         buttonOption.iconSize = option.decorationSize;
         buttonOption.state = option.state;
         buttonOption.rect = option.rect;
-        qApp->style()->drawControl(QStyle::CE_PushButton, &buttonOption, painter, editor);
-        editor->deleteLater();
+        qApp->style()->drawControl(QStyle::CE_PushButton, &buttonOption, painter);
     }
     else
     {
