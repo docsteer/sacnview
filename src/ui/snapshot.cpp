@@ -796,9 +796,6 @@ void Snapshot::on_btnAddRow_rightClicked()
         }
     }
 
-    qDebug() << "Snapshot add list raw" << rawInput;
-    qDebug() << "Snapshot add list parsed" << universeList;
-
     if (universeList.size() >= 100)
     {
         auto warningReply = QMessageBox::warning(
