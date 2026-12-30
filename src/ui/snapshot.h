@@ -246,14 +246,6 @@ private slots:
 
 private:
 
-    enum
-    {
-        COL_BUTTON,
-        COL_UNIVERSE,
-        COL_PRIORITY,
-        COLCOUNT
-    };
-
     void addUniverse(quint16 universe);
 
     void setState(state s);
