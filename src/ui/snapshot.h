@@ -16,6 +16,9 @@ namespace Ui
     class Snapshot;
 }
 
+/**
+ * Hold a source/receiver combo for SnapshotModel.
+ */
 class SnapshotTransceiver : public QObject
 {
     Q_OBJECT
@@ -29,10 +32,10 @@ public:
     bool isPlaying() const { return m_sender ? m_sender->isSending() : false; }
 
     int getUniverse() const { return m_sender ? m_sender->universe() : 0; }
-    void setUniverse(int universe);
+    bool setUniverse(int universe);
 
     uint8_t getPriority() const { return m_sender ? m_sender->perSourcePriority() : 0; }
-    void setPriority(int priority);
+    bool setPriority(int priority);
 
     bool isMatching() const { return m_backgroundMatches; }
     const SnapshotDiff & getDiff() const { return m_backgroundDiff; }
@@ -65,6 +68,9 @@ private Q_SLOTS:
     void levelsChanged();
 };
 
+/**
+ * Model class to support Snapshots.
+ */
 class SnapshotModel : public QAbstractTableModel
 {
     Q_OBJECT
@@ -79,19 +85,31 @@ public:
     };
     Q_ENUM(Column)
 
-    explicit SnapshotModel(QObject * parent = nullptr);
+    enum class Action
+    {
+        SNAPSHOT,
+        PAUSE,
+        PLAY,
+    };
+    Q_ENUM(Action)
+
+    explicit SnapshotModel(int firstUniverse, QObject * parent = nullptr);
     int rowCount(const QModelIndex & parent) const override;
     int columnCount(const QModelIndex & parent) const override;
     QVariant data(const QModelIndex & index, int role) const override;
     bool setData(const QModelIndex & index, const QVariant & value, int role) override;
     QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
-    bool insertRows(int row, int count, const QModelIndex & parent) override;
-    bool removeRows(int row, int count, const QModelIndex & parent) override;
+    bool insertRows(int beforeRow, int count, const QModelIndex & parent) override;
+    bool removeRows(int startRow, int count, const QModelIndex & parent) override;
     Qt::ItemFlags flags(const QModelIndex & index) const override;
 
 private:
 
-    std::vector<QScopedPointer<SnapshotTransceiver, QScopedPointerDeleteLater>> m_snapshots;
+    std::vector<std::unique_ptr<SnapshotTransceiver, QScopedPointerDeleteLater>> m_snapshots;
+    int m_nextUniverse;
+    CID m_cid;
+
+    bool hasUniverse(int universe) const;
 };
 
 class Snapshot : public QWidget

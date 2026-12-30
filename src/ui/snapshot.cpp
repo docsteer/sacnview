@@ -21,12 +21,12 @@ SnapshotTransceiver::SnapshotTransceiver(int universe, const CID & cid, const QS
     setUniverse(universe);
 }
 
-void SnapshotTransceiver::setUniverse(int universe)
+bool SnapshotTransceiver::setUniverse(int universe)
 {
     if (universe < MIN_SACN_UNIVERSE || universe > MAX_SACN_UNIVERSE)
     {
         qWarning() << "Tried to set invalid snapshot universe" << universe;
-        return;
+        return false;
     }
 
     // Don't want notifications from old listener anymore, but other windows might still be using that listener so the
@@ -43,21 +43,20 @@ void SnapshotTransceiver::setUniverse(int universe)
         connect(m_listener.data(), &sACNListener::sourceResumed, this, &SnapshotTransceiver::levelsChanged));
 
     m_sender->setUniverse(universe);
+
+    return true;
 }
 
-void SnapshotTransceiver::setPriority(int priority)
+bool SnapshotTransceiver::setPriority(int priority)
 {
     if (priority < MIN_SACN_PRIORITY || priority > MAX_SACN_PRIORITY)
     {
         qWarning() << "Tried to set invalid snapshot priority" << priority;
-        return;
+        return false;
     }
 
-    if (!m_sender)
-    {
-        return;
-    }
     m_sender->setPerSourcePriority(priority);
+    return true;
 }
 
 void SnapshotTransceiver::takeSnapshot()
@@ -182,7 +181,9 @@ void SnapshotTransceiver::levelsChanged()
     }
 }
 
-SnapshotModel::SnapshotModel(QObject * parent) {}
+SnapshotModel::SnapshotModel(int firstUniverse, QObject * parent)
+    : QAbstractTableModel(parent), m_nextUniverse(firstUniverse), m_cid(CID::CreateCid())
+{}
 
 int SnapshotModel::rowCount(const QModelIndex & parent) const
 {
@@ -196,32 +197,212 @@ int SnapshotModel::columnCount(const QModelIndex & parent) const
 
 QVariant SnapshotModel::data(const QModelIndex & index, int role) const
 {
+    if (!index.isValid() || index.row() >= m_snapshots.size())
+    {
+        return {};
+    }
+    const auto column = static_cast<Column>(index.column());
+    const auto & snap = m_snapshots[index.row()];
+
+    if (column == Column::ACTIONS)
+    {
+        if (role == Qt::DisplayRole || role == Qt::EditRole)
+        {
+            if (!snap->hasData())
+            {
+                return QVariant::fromValue(Action::SNAPSHOT);
+            }
+            else if (snap->isPlaying())
+            {
+                return QVariant::fromValue(Action::PAUSE);
+            }
+            else
+            {
+                return QVariant::fromValue(Action::PLAY);
+            }
+        }
+    }
+    else if (column == Column::STATUS)
+    {
+        if (role == Qt::DecorationRole)
+        {
+            if (!snap->hasData() || !snap->isPlaying())
+            {
+                return QIcon{};
+            }
+            else if (snap->isMatching())
+            {
+                return QIcon(":/icons/ledgreen.png");
+            }
+            else
+            {
+                return QIcon(":/icons/ledred.png");
+            }
+        }
+        else if (role == Qt::ToolTipRole)
+        {
+            if (snap->isMatching())
+            {
+                return tr("The snapshot <i>matches</i> the other sources in this universe");
+            }
+            else
+            {
+                return tr("The snapshot <i>does not match</i> the other sources in this universe");
+            }
+        }
+    }
+    else if (column == Column::UNIVERSE)
+    {
+        if (role == Qt::DisplayRole || role == Qt::EditRole)
+        {
+            return snap->getUniverse();
+        }
+    }
+    else if (column == Column::PRIORITY)
+    {
+        if (role == Qt::DisplayRole || role == Qt::EditRole)
+        {
+            return snap->getPriority();
+        }
+    }
+
     return {};
 }
 
 bool SnapshotModel::setData(const QModelIndex & index, const QVariant & value, int role)
 {
-    return QAbstractTableModel::setData(index, value, role);
+    if (!index.isValid() || !value.isValid() || index.row() >= m_snapshots.size() || role != Qt::EditRole)
+    {
+        return false;
+    }
+    const auto column = static_cast<Column>(index.column());
+    auto & snap = m_snapshots[index.row()];
+    bool success = false;
+    bool ok;
+
+    if (column == Column::ACTIONS)
+    {
+        switch (value.value<Action>())
+        {
+            case Action::SNAPSHOT: snap->takeSnapshot(); break;
+            case Action::PAUSE: snap->stopSnapshot(); break;
+            case Action::PLAY: snap->playSnapshot(); break;
+        }
+        success = true;
+    }
+    else if (column == Column::UNIVERSE)
+    {
+        const auto newUniverse = value.toInt(&ok);
+        if (ok)
+        {
+            success = snap->setUniverse(newUniverse);
+            if (success)
+            {
+                m_nextUniverse = newUniverse + 1;
+            }
+        }
+    }
+    else if (column == Column::PRIORITY)
+    {
+        const auto newPriority = value.toInt(&ok);
+        if (ok)
+        {
+            success = snap->setPriority(newPriority);
+        }
+    }
+
+    if (success)
+    {
+        Q_EMIT(dataChanged(index, index));
+    }
+    return success;
 }
 
 QVariant SnapshotModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
-    return QAbstractTableModel::headerData(section, orientation, role);
+    if (orientation == Qt::Horizontal)
+    {
+        const auto column = static_cast<Column>(section);
+        if (role == Qt::DisplayRole)
+        {
+            switch (column)
+            {
+                case Column::ACTIONS: return {};
+                case Column::STATUS: return tr("Status");
+                case Column::UNIVERSE: return tr("Universe");
+                case Column::PRIORITY: return tr("Priority");
+            }
+        }
+    }
+
+    return {};
 }
 
-bool SnapshotModel::insertRows(int row, int count, const QModelIndex & parent)
+bool SnapshotModel::insertRows(int beforeRow, int count, const QModelIndex & parent)
 {
-    return QAbstractTableModel::insertRows(row, count, parent);
+    if (beforeRow > m_snapshots.size())
+    {
+        return false;
+    }
+
+    beginInsertRows({}, beforeRow, beforeRow + count - 1);
+    for (int rowIx = beforeRow; rowIx < beforeRow + count - 1; ++rowIx)
+    {
+        m_snapshots.emplace(
+            m_snapshots.begin() + rowIx,
+            new SnapshotTransceiver(
+                m_nextUniverse++,
+                m_cid,
+                tr("%1 - Snapshot").arg(Preferences::Instance().GetDefaultTransmitName())));
+    }
+    endInsertRows();
+    return true;
 }
 
-bool SnapshotModel::removeRows(int row, int count, const QModelIndex & parent)
+bool SnapshotModel::removeRows(int startRow, int count, const QModelIndex & parent)
 {
-    return QAbstractTableModel::removeRows(row, count, parent);
+    if (startRow + count > m_snapshots.size())
+    {
+        return false;
+    }
+
+    beginRemoveRows({}, startRow, startRow + count - 1);
+    m_snapshots.erase(m_snapshots.begin() + startRow, m_snapshots.begin() + startRow + count + 1);
+    endRemoveRows();
+    return true;
 }
 
 Qt::ItemFlags SnapshotModel::flags(const QModelIndex & index) const
 {
-    return QAbstractTableModel::flags(index);
+    const auto defaultFlags = QAbstractTableModel::flags(index);
+    if (!index.isValid() || index.row() >= m_snapshots.size())
+    {
+        return defaultFlags;
+    }
+
+    const auto column = static_cast<Column>(index.column());
+    const auto & snap = m_snapshots[index.row()];
+    switch (column)
+    {
+        case Column::ACTIONS:
+        case Column::STATUS: return defaultFlags;
+        case Column::UNIVERSE:
+        case Column::PRIORITY: return defaultFlags | (!snap->isPlaying() ? Qt::ItemIsEditable : Qt::NoItemFlags);
+    }
+    Q_UNREACHABLE();
+}
+
+bool SnapshotModel::hasUniverse(int universe) const
+{
+    for (const auto & snap : m_snapshots)
+    {
+        if (snap->getUniverse() == universe)
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 Snapshot::PlaybackBtn::PlaybackBtn(QWidget * parent)
