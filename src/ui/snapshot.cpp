@@ -1,6 +1,7 @@
 #include "snapshot.h"
 #include "consts.h"
 #include "preferences.h"
+#include "snapshot.h"
 #include "ui_snapshot.h"
 #include <QInputDialog>
 #include <QMessageBox>
@@ -79,7 +80,7 @@ void SnapshotTransceiver::takeSnapshot()
 
 void SnapshotTransceiver::playSnapshot()
 {
-    if (!hasData())
+    if (!hasData() || m_sender->isSending())
     {
         return;
     }
@@ -92,7 +93,7 @@ void SnapshotTransceiver::playSnapshot()
 
 void SnapshotTransceiver::stopSnapshot()
 {
-    if (!hasData())
+    if (!hasData() || !m_sender->isSending())
     {
         return;
     }
@@ -549,6 +550,77 @@ void SnapshotModel::updateIcons(int row)
     Q_EMIT(dataChanged(index(row, static_cast<int>(Column::ACTIONS)), index(row, static_cast<int>(Column::STATUS))));
 }
 
+SnapshotTableDelegate::SnapshotTableDelegate(SnapshotModel * model, QObject * parent)
+    : QStyledItemDelegate(parent), m_model(model)
+{}
+
+void SnapshotTableDelegate::paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index)
+    const
+{
+    const auto column = static_cast<SnapshotModel::Column>(index.column());
+    if (column == SnapshotModel::Column::ACTIONS)
+    {
+        const auto action = index.data(Qt::EditRole).value<SnapshotModel::Action>();
+        auto editor = qobject_cast<QPushButton *>(createEditor(nullptr, option, index));
+        setEditorData(editor, index);
+        QStyleOptionButton buttonOption;
+        buttonOption.initFrom(editor);
+        buttonOption.icon = actionIcon(action);
+        buttonOption.iconSize = option.decorationSize;
+        buttonOption.state = option.state;
+        buttonOption.rect = option.rect;
+        qApp->style()->drawControl(QStyle::CE_PushButton, &buttonOption, painter, editor);
+        editor->deleteLater();
+    }
+    else
+    {
+        QStyledItemDelegate::paint(painter, option, index);
+    }
+}
+
+QWidget * SnapshotTableDelegate::createEditor(
+    QWidget * parent,
+    const QStyleOptionViewItem & option,
+    const QModelIndex & index) const
+{
+    const auto column = static_cast<SnapshotModel::Column>(index.column());
+    if (column == SnapshotModel::Column::ACTIONS)
+    {
+        return new QPushButton(parent);
+    }
+
+    return QStyledItemDelegate::createEditor(parent, option, index);
+}
+
+void SnapshotTableDelegate::setEditorData(QWidget * editor, const QModelIndex & index) const
+{
+    const auto row = index.row();
+    const auto column = static_cast<SnapshotModel::Column>(index.column());
+    if (column == SnapshotModel::Column::ACTIONS)
+    {
+        const auto action = index.data(Qt::EditRole).value<SnapshotModel::Action>();
+        auto editorButton = qobject_cast<QPushButton *>(editor);
+        Q_ASSERT(editorButton);
+        editorButton->setIcon(actionIcon(action));
+        connect(editorButton, &QPushButton::clicked, [this, row, action]() { m_model->doAction(row, action); });
+    }
+    else
+    {
+        QStyledItemDelegate::setEditorData(editor, index);
+    }
+}
+
+QIcon SnapshotTableDelegate::actionIcon(SnapshotModel::Action action)
+{
+    switch (action)
+    {
+        case SnapshotModel::Action::SNAPSHOT: return QIcon(":/icons/snapshot.png");
+        case SnapshotModel::Action::PAUSE: return QIcon(":/icons/pause.png");
+        case SnapshotModel::Action::PLAY: return QIcon(":/icons/play.png");
+    }
+    Q_UNREACHABLE();
+}
+
 Snapshot::PlaybackBtn::PlaybackBtn(QWidget * parent)
     : QToolButton(parent)
 {
@@ -607,6 +679,8 @@ Snapshot::Snapshot(int firstUniverse, QWidget * parent)
     connect(m_countdown, &QTimer::timeout, this, &Snapshot::counterTick);
 
     ui->snapTable->setModel(m_snapshotModel);
+    auto snapTableDelegate = new SnapshotTableDelegate(m_snapshotModel, this);
+    ui->snapTable->setItemDelegate(snapTableDelegate);
     connect(m_snapshotModel, &SnapshotModel::senderStarted, this, &Snapshot::senderStarted);
     connect(m_snapshotModel, &SnapshotModel::senderStopped, this, &Snapshot::senderStopped);
     connect(m_snapshotModel, &SnapshotModel::senderTimedOut, this, &Snapshot::senderTimedOut);
@@ -914,6 +988,16 @@ void Snapshot::senderStopped()
     //    clsSnapshot *snap = dynamic_cast<clsSnapshot *>(sender());
     //    if (!snap) return;
     btnPlay_update(true);
+}
+
+void Snapshot::on_snapTable_entered(const QModelIndex & index)
+{
+    const auto column = static_cast<SnapshotModel::Column>(index.column());
+    if (column == SnapshotModel::Column::ACTIONS)
+    {
+        // Make button usable.
+        ui->snapTable->openPersistentEditor(index);
+    }
 }
 
 void Snapshot::onSnapTableSelectionChanged()

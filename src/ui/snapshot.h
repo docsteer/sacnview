@@ -8,6 +8,7 @@
 #include <QAbstractTableModel>
 #include <QLabel>
 #include <QSoundEffect>
+#include <QStyledItemDelegate>
 #include <QWidget>
 
 namespace Ui
@@ -132,6 +133,28 @@ private Q_SLOTS:
     void updateIcons(int row);
 };
 
+/**
+ * Delegate for Snapshot Table.
+ */
+class SnapshotTableDelegate : public QStyledItemDelegate
+{
+    Q_OBJECT
+public:
+
+    explicit SnapshotTableDelegate(SnapshotModel * model, QObject * parent = nullptr);
+
+    void paint(QPainter * painter, const QStyleOptionViewItem & option, const QModelIndex & index) const override;
+    QWidget * createEditor(QWidget * parent, const QStyleOptionViewItem & option, const QModelIndex & index)
+        const override;
+    void setEditorData(QWidget * editor, const QModelIndex & index) const override;
+
+private:
+
+    SnapshotModel * m_model;
+
+    static QIcon actionIcon(SnapshotModel::Action action);
+};
+
 class Snapshot : public QWidget
 {
     Q_OBJECT
@@ -192,6 +215,7 @@ protected:
     virtual void resizeEvent(QResizeEvent * event);
 
 private slots:
+    void on_snapTable_entered(const QModelIndex & index);
     void onSnapTableSelectionChanged();
     void onSnapshotCountChanged();
 
