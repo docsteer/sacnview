@@ -443,7 +443,7 @@ bool SnapshotModel::removeRows(int startRow, int count, const QModelIndex & pare
     }
 
     beginRemoveRows({}, startRow, startRow + count - 1);
-    m_snapshots.erase(m_snapshots.begin() + startRow, m_snapshots.begin() + startRow + count + 1);
+    m_snapshots.erase(m_snapshots.begin() + startRow, m_snapshots.begin() + startRow + count);
     endRemoveRows();
     return true;
 }
