@@ -161,11 +161,14 @@ void SnapshotTransceiver::levelsChanged()
                 currentDiff.changes[addr] = levelDiff;
             }
         }
+        else
+        {
+            currentDiff.values[addr] = 0;
+        }
     }
 
-    const bool currentMatches = !(
-        currentDiff.values.size() != m_levelData.size()
-        || std::memcmp(currentDiff.values.data(), m_levelData.data(), currentDiff.values.size()) != 0);
+    const bool currentMatches = currentDiff.values.size() == m_levelData.size()
+        && std::memcmp(currentDiff.values.data(), m_levelData.data(), currentDiff.values.size()) == 0;
     if (currentMatches != m_backgroundMatches)
     {
         m_backgroundMatches = currentMatches;
@@ -704,6 +707,7 @@ Snapshot::Snapshot(int firstUniverse, QWidget * parent)
     connect(m_snapshotModel, &SnapshotModel::snapshotDiffers, this, &Snapshot::updateMatchIcon);
     connect(m_snapshotModel, &SnapshotModel::rowsInserted, this, &Snapshot::onSnapshotCountChanged);
     connect(m_snapshotModel, &SnapshotModel::modelReset, this, &Snapshot::onSnapshotCountChanged);
+    connect(m_snapshotModel, &SnapshotModel::dataChanged, this, &Snapshot::onSnapshotDataChanged);
     connect(
         ui->snapTable->selectionModel(),
         &QItemSelectionModel::selectionChanged,
@@ -974,6 +978,17 @@ void Snapshot::stopSnapshot()
     m_snapshotModel->doAction(SnapshotModel::Action::PAUSE);
 }
 
+std::set<int> Snapshot::getSelectedSnapshots() const
+{
+    // QItemSelectionModel's logic is unreliable, so build our own list of selected rows.
+    std::set<int> selectedRows;
+    for (const auto index : ui->snapTable->selectionModel()->selectedIndexes())
+    {
+        selectedRows.insert(index.row());
+    }
+    return selectedRows;
+}
+
 void Snapshot::resizeEvent(QResizeEvent * event)
 {
     QWidget::resizeEvent(event);
@@ -1007,12 +1022,7 @@ void Snapshot::on_snapTable_entered(const QModelIndex & index)
 
 void Snapshot::onSnapTableSelectionChanged()
 {
-    // QItemSelectionModel's logic is unreliable, so build our own list of selected rows.
-    std::set<int> selectedRows;
-    for (const auto index : ui->snapTable->selectionModel()->selectedIndexes())
-    {
-        selectedRows.insert(index.row());
-    }
+    const auto selectedRows = getSelectedSnapshots();
 
     // Update remove row button.
     if ((m_state == stReadyPlayback) || (m_state == stReplay) || (m_state == stSetup))
@@ -1047,6 +1057,27 @@ void Snapshot::onSnapshotCountChanged()
     setState(stSetup);
 }
 
+void Snapshot::onSnapshotDataChanged(
+    const QModelIndex & topLeft,
+    const QModelIndex & bottomRight,
+    const QList<int> & roles)
+{
+    const auto selectedRows = getSelectedSnapshots();
+    if (selectedRows.size() != 1)
+    {
+        // Don't care when more than one row is selected or no rows selected.
+        return;
+    }
+    const auto row = *selectedRows.begin();
+    if (row < topLeft.row() || row > bottomRight.row())
+    {
+        // Current row not in changed range.
+        return;
+    }
+
+    updateGrid(m_snapshotModel->getSnap(row));
+}
+
 void Snapshot::updateGrid(const SnapshotTransceiver * snap)
 {
     const auto prefs = Preferences::Instance();
@@ -1071,7 +1102,7 @@ void Snapshot::updateGrid(const SnapshotTransceiver * snap)
             ui->snapView->setCellColor(addr, cellColor);
 
             const auto level = diff.values[addr];
-            const auto cellText = level < 0 ? QString() : prefs.GetFormattedValue(static_cast<uint8_t>(level));
+            const auto cellText = level < 0 ? QString() : prefs.GetFormattedValue(level);
             ui->snapView->setCellValue(addr, cellText);
         }
     }

@@ -27,7 +27,7 @@ struct SnapshotDiff
     /**
      * Array of current levels.
      */
-    std::array<int, MAX_DMX_ADDRESS> values{};
+    std::array<uint8_t, MAX_DMX_ADDRESS> values{};
 
     /**
      * Array of changes relative to original snapshot.
@@ -242,6 +242,7 @@ private slots:
     void on_snapTable_entered(const QModelIndex & index);
     void onSnapTableSelectionChanged();
     void onSnapshotCountChanged();
+    void onSnapshotDataChanged(const QModelIndex &topLeft, const QModelIndex &bottomRight, const QList<int> &roles);
 
 private:
 
@@ -260,6 +261,8 @@ private:
     void saveSnapshot();
     void playSnapshot();
     void stopSnapshot();
+    std::set<int> getSelectedSnapshots() const;
+
     Ui::Snapshot * ui;
     QTimer * m_countdown;
     state m_state;
