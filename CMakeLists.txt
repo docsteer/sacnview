@@ -102,6 +102,7 @@ set(SACNVIEW_HEADERS
     src/models/sacnlistenermodel.h
     src/delegates/resettablecounterdelegate.h
     src/color_helpers.h
+    src/scoped_connection.h
 )
 
 set(SACNVIEW_SOURCES

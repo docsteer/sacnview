@@ -4,9 +4,225 @@
 #include "ui_snapshot.h"
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QMetaEnum>
 #include <QSoundEffect>
 #include <QSpinBox>
 #include <QTimer>
+
+SnapshotTransceiver::SnapshotTransceiver(int universe, const CID & cid, const QString & name, QObject * parent)
+    : QObject(parent)
+{
+    // Setup sender.
+    m_sender = sACNManager::Instance().getSender(universe, cid);
+    m_sender->setName(name);
+    connect(m_sender.data(), &sACNSentUniverse::sendingTimeout, this, &SnapshotTransceiver::senderTimedOut);
+
+    // Setup receiver.
+    setUniverse(universe);
+}
+
+void SnapshotTransceiver::setUniverse(int universe)
+{
+    if (universe < MIN_SACN_UNIVERSE || universe > MAX_SACN_UNIVERSE)
+    {
+        qWarning() << "Tried to set invalid snapshot universe" << universe;
+        return;
+    }
+
+    // Don't want notifications from old listener anymore, but other windows might still be using that listener so the
+    // connections won't be auto-removed.
+    m_listenerConnections.clear();
+    m_listener = sACNManager::Instance().getListener(universe);
+    m_listenerConnections.emplace_back(
+        connect(m_listener.data(), &sACNListener::levelsChanged, this, &SnapshotTransceiver::levelsChanged));
+    m_listenerConnections.emplace_back(
+        connect(m_listener.data(), &sACNListener::sourceFound, this, &SnapshotTransceiver::levelsChanged));
+    m_listenerConnections.emplace_back(
+        connect(m_listener.data(), &sACNListener::sourceLost, this, &SnapshotTransceiver::levelsChanged));
+    m_listenerConnections.emplace_back(
+        connect(m_listener.data(), &sACNListener::sourceResumed, this, &SnapshotTransceiver::levelsChanged));
+
+    m_sender->setUniverse(universe);
+}
+
+void SnapshotTransceiver::setPriority(int priority)
+{
+    if (priority < MIN_SACN_PRIORITY || priority > MAX_SACN_PRIORITY)
+    {
+        qWarning() << "Tried to set invalid snapshot priority" << priority;
+        return;
+    }
+
+    if (!m_sender)
+    {
+        return;
+    }
+    m_sender->setPerSourcePriority(priority);
+}
+
+void SnapshotTransceiver::takeSnapshot()
+{
+    m_levelData.clear();
+
+    // Copy current merged universe
+    for (const auto level : m_listener->mergedLevelsOnly())
+    {
+        m_levelData.append(static_cast<char>(std::max(0, level)));
+    }
+
+    Q_EMIT(snapshotTaken());
+}
+
+void SnapshotTransceiver::playSnapshot()
+{
+    if (!hasData())
+    {
+        return;
+    }
+
+    m_sender->startSending();
+    m_sender->setLevel(m_levelData);
+    m_backgroundDiff = SnapshotDiff();
+    Q_EMIT(senderStarted());
+}
+
+void SnapshotTransceiver::stopSnapshot()
+{
+    if (!hasData())
+    {
+        return;
+    }
+    m_sender->stopSending();
+    Q_EMIT(senderStopped());
+}
+
+void SnapshotTransceiver::levelsChanged()
+{
+    SnapshotDiff currentDiff;
+    const auto mergedLevels = m_listener->mergedLevels();
+    for (int addr = 0; addr < MAX_DMX_ADDRESS; ++addr)
+    {
+        const auto & merged = addr < mergedLevels.size() ? mergedLevels[addr] : sACNMergedAddress();
+
+        // Check if snapshot data matches data from other sources.
+        int level = 0;
+        if ((merged.winningSource) && (merged.winningSource->src_cid == m_sender->cid()))
+        {
+            // I'm winning....
+            if (merged.otherSources.isEmpty())
+            {
+                //...and the only source
+                level = merged.level;
+            }
+            else
+            {
+                // ...find highest background priority
+                int priority = 0;
+                for (auto source : merged.otherSources)
+                {
+                    if (source->doing_per_channel)
+                    {
+                        if (source->priority_array[addr] > priority)
+                        {
+                            priority = source->priority;
+                            level = source->level_array[addr];
+                        }
+                    }
+                    else
+                    {
+                        if (source->priority > priority)
+                        {
+                            priority = source->priority;
+                            level = source->level_array[addr];
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            // I'm not winning...
+            level = merged.level;
+        }
+        currentDiff.values[addr] = level;
+
+        // Calculate change.
+        // Only consider changes if they come from a source (level = -1 means no source)
+        if (level >= 0)
+        {
+            const uint8_t snapLevel = addr < m_levelData.size() ? m_levelData[addr] : 0;
+            const auto levelDiff = 0 - (snapLevel - level);
+            if (levelDiff != 0 || m_backgroundDiff.changes[addr].has_value())
+            {
+                currentDiff.changes[addr] = levelDiff;
+            }
+        }
+    }
+
+    const bool currentMatches = !(
+        currentDiff.values.size() != m_levelData.size()
+        || std::memcmp(currentDiff.values.data(), m_levelData.data(), currentDiff.values.size()) != 0);
+    if (currentMatches != m_backgroundMatches)
+    {
+        m_backgroundMatches = currentMatches;
+
+        if (currentMatches)
+        {
+            Q_EMIT(snapshotMatches());
+        }
+        else
+        {
+            Q_EMIT(snapshotDiffers());
+        }
+    }
+    if (m_backgroundDiff != currentDiff)
+    {
+        m_backgroundDiff = currentDiff;
+        Q_EMIT(snapshotDiffChanged());
+    }
+}
+
+SnapshotModel::SnapshotModel(QObject * parent) {}
+
+int SnapshotModel::rowCount(const QModelIndex & parent) const
+{
+    return m_snapshots.size();
+}
+
+int SnapshotModel::columnCount(const QModelIndex & parent) const
+{
+    return QMetaEnum::fromType<Column>().keyCount();
+}
+
+QVariant SnapshotModel::data(const QModelIndex & index, int role) const
+{
+    return {};
+}
+
+bool SnapshotModel::setData(const QModelIndex & index, const QVariant & value, int role)
+{
+    return QAbstractTableModel::setData(index, value, role);
+}
+
+QVariant SnapshotModel::headerData(int section, Qt::Orientation orientation, int role) const
+{
+    return QAbstractTableModel::headerData(section, orientation, role);
+}
+
+bool SnapshotModel::insertRows(int row, int count, const QModelIndex & parent)
+{
+    return QAbstractTableModel::insertRows(row, count, parent);
+}
+
+bool SnapshotModel::removeRows(int row, int count, const QModelIndex & parent)
+{
+    return QAbstractTableModel::removeRows(row, count, parent);
+}
+
+Qt::ItemFlags SnapshotModel::flags(const QModelIndex & index) const
+{
+    return QAbstractTableModel::flags(index);
+}
 
 Snapshot::PlaybackBtn::PlaybackBtn(QWidget * parent)
     : QToolButton(parent)

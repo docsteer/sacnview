@@ -3,7 +3,10 @@
 
 #include "clssnapshot.h"
 #include "consts.h"
+#include "scoped_connection.h"
 #include "streamingacn.h"
+
+#include <QAbstractTableModel>
 #include <QLabel>
 #include <QSoundEffect>
 #include <QWidget>
@@ -12,6 +15,84 @@ namespace Ui
 {
     class Snapshot;
 }
+
+class SnapshotTransceiver : public QObject
+{
+    Q_OBJECT
+public:
+
+    explicit SnapshotTransceiver(int universe, const CID & cid, const QString & name, QObject * parent = nullptr);
+
+    bool hasData() { return !m_levelData.isEmpty(); }
+    const QByteArray & getData() const { return m_levelData; }
+
+    bool isPlaying() const { return m_sender ? m_sender->isSending() : false; }
+
+    int getUniverse() const { return m_sender ? m_sender->universe() : 0; }
+    void setUniverse(int universe);
+
+    uint8_t getPriority() const { return m_sender ? m_sender->perSourcePriority() : 0; }
+    void setPriority(int priority);
+
+    bool isMatching() const { return m_backgroundMatches; }
+    const SnapshotDiff & getDiff() const { return m_backgroundDiff; }
+
+Q_SIGNALS:
+    void senderStarted();
+    void senderStopped();
+    void senderTimedOut();
+    void snapshotTaken();
+    void snapshotMatches();
+    void snapshotDiffers();
+    void snapshotDiffChanged();
+
+public Q_SLOTS:
+    void takeSnapshot();
+    void playSnapshot();
+    void stopSnapshot();
+
+private:
+
+    QByteArray m_levelData;
+    sACNManager::tSender m_sender;
+    sACNManager::tListener m_listener;
+    std::vector<ScopedConnection> m_listenerConnections;
+    bool m_backgroundMatches = false;
+    SnapshotDiff m_backgroundDiff;
+
+private Q_SLOTS:
+
+    void levelsChanged();
+};
+
+class SnapshotModel : public QAbstractTableModel
+{
+    Q_OBJECT
+public:
+
+    enum class Column
+    {
+        ACTIONS,
+        STATUS,
+        UNIVERSE,
+        PRIORITY
+    };
+    Q_ENUM(Column)
+
+    explicit SnapshotModel(QObject * parent = nullptr);
+    int rowCount(const QModelIndex & parent) const override;
+    int columnCount(const QModelIndex & parent) const override;
+    QVariant data(const QModelIndex & index, int role) const override;
+    bool setData(const QModelIndex & index, const QVariant & value, int role) override;
+    QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
+    bool insertRows(int row, int count, const QModelIndex & parent) override;
+    bool removeRows(int row, int count, const QModelIndex & parent) override;
+    Qt::ItemFlags flags(const QModelIndex & index) const override;
+
+private:
+
+    std::vector<QScopedPointer<SnapshotTransceiver, QScopedPointerDeleteLater>> m_snapshots;
+};
 
 class Snapshot : public QWidget
 {
