@@ -777,10 +777,7 @@ void Snapshot::on_btnAddRow_rightClicked()
             {
                 if (universe >= MIN_SACN_UNIVERSE && universe <= MAX_SACN_UNIVERSE)
                 {
-                    if (!universeList.contains(universe))
-                    {
-                        universeList.insert(universe);
-                    }
+                    universeList.insert(universe);
                 }
             }
         }
@@ -790,10 +787,7 @@ void Snapshot::on_btnAddRow_rightClicked()
             auto universe = item.toInt(&ok);
             if (ok && universe >= MIN_SACN_UNIVERSE && universe <= MAX_SACN_UNIVERSE)
             {
-                if (!universeList.contains(universe))
-                {
-                    universeList.insert(universe);
-                }
+                universeList.insert(universe);
             }
         }
     }
