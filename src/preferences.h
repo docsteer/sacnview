@@ -104,6 +104,7 @@ public:
 
     QColor colorForCID(const CID & cid) const;
     QColor colorForStatus(Status status) const;
+    QColor colorForFlicker(std::optional<int> difference) const;
 
     // Preferences access functions here:
     void SetDisplayFormat(DisplayFormat nDisplayFormat) { m_nDisplayFormat = nDisplayFormat; }

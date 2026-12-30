@@ -43,54 +43,25 @@ void UniverseDisplay::setStableCompareTime(qint64 milliseconds)
     emit stableCompareTimeChanged();
 }
 
-const QColor & UniverseDisplay::flickerHigherColor()
+QColor UniverseDisplay::flickerHigherColor()
 {
-    switch (Preferences::Instance().GetTheme())
-    {
-        default:
-        case Themes::LIGHT:
-        {
-            static const QColor highLight(0x8d, 0x32, 0xfd);
-            return highLight;
-        }
-        case Themes::DARK: static const QColor highDark(0x46, 0x19, 0x7e); return highDark;
-    }
+    // TODO: Replace calls to this function with direct calls to Preferences::colorForFlicker().
+    const auto prefs = Preferences::Instance();
+    return prefs.colorForFlicker(1);
 }
 
-const QColor & UniverseDisplay::flickerLowerColor()
+QColor UniverseDisplay::flickerLowerColor()
 {
-    switch (Preferences::Instance().GetTheme())
-    {
-        default:
-        case Themes::LIGHT:
-        {
-            static const QColor lowLight(0x04, 0xfd, 0x44);
-            return lowLight;
-        }
-        case Themes::DARK:
-        {
-            static const QColor lowDark(0x02, 0x7e, 0x22);
-            return lowDark;
-        }
-    }
+    // TODO: Replace calls to this function with direct calls to Preferences::colorForFlicker().
+    const auto prefs = Preferences::Instance();
+    return prefs.colorForFlicker(-1);
 }
 
-const QColor & UniverseDisplay::flickerChangedColor()
+QColor UniverseDisplay::flickerChangedColor()
 {
-    switch (Preferences::Instance().GetTheme())
-    {
-        default:
-        case Themes::LIGHT:
-        {
-            static const QColor changeLight(0xfb, 0x09, 0x09);
-            return changeLight;
-        }
-        case Themes::DARK:
-        {
-            static const QColor changeDark(0x7d, 0x04, 0x04);
-            return changeDark;
-        }
-    }
+    // TODO: Replace calls to this function with direct calls to Preferences::colorForFlicker().
+    const auto prefs = Preferences::Instance();
+    return prefs.colorForFlicker(0);
 }
 
 void UniverseDisplay::setUniverse(int universe)

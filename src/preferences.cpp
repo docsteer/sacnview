@@ -256,6 +256,48 @@ QColor Preferences::colorForStatus(Status status) const
     return QColor();
 }
 
+QColor Preferences::colorForFlicker(std::optional<int> difference) const
+{
+    const auto theme = GetTheme();
+    if (!difference.has_value())
+    {
+        // No change.
+        switch (theme)
+        {
+            case Themes::LIGHT: return Qt::white;
+            case Themes::DARK: return Qt::black;
+        }
+    }
+    else if (difference < 0)
+    {
+        // Lower.
+        switch (theme)
+        {
+            case Themes::LIGHT: return {0x04, 0xfd, 0x44};
+            case Themes::DARK: return {0x02, 0x7e, 0x22};
+        }
+    }
+    else if (difference > 0)
+    {
+        // Higher.
+        switch (theme)
+        {
+            case Themes::LIGHT: return {0x8d, 0x32, 0xfd};
+            case Themes::DARK: return {0x46, 0x19, 0x7e};
+        }
+    }
+    else
+    {
+        // Changed but returned to original value.
+        switch (theme)
+        {
+            case Themes::LIGHT: return {0xfb, 0x09, 0x09};
+            case Themes::DARK: return {0x7d, 0x04, 0x04};
+        }
+    }
+    Q_UNREACHABLE();
+}
+
 void Preferences::SetDefaultTransmitName(const QString & sDefaultTransmitName)
 {
     m_sDefaultTransmitName = sDefaultTransmitName.trimmed();

@@ -60,9 +60,9 @@ public:
     Q_SLOT void setStableCompareTime(qint64 milliseconds);
     Q_SIGNAL void stableCompareTimeChanged();
 
-    static const QColor & flickerHigherColor();
-    static const QColor & flickerLowerColor();
-    static const QColor & flickerChangedColor();
+    static QColor flickerHigherColor();
+    static QColor flickerLowerColor();
+    static QColor flickerChangedColor();
 
 public slots:
     void pause();

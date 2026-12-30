@@ -344,6 +344,7 @@ void GridWidget::setAllCellColor(const QColor & color)
         m_bgColors.fill(color);
         const QColor fgColor = findBestContrastingColor(color, m_possibleFgColors.cbegin(), m_possibleFgColors.cend());
         m_fgColors.fill(fgColor);
+        update();
     }
     else
     {
@@ -358,6 +359,7 @@ void GridWidget::setCellColor(int cell, const QColor & color)
         m_bgColors[cell] = color;
         const QColor fgColor = findBestContrastingColor(color, m_possibleFgColors.cbegin(), m_possibleFgColors.cend());
         m_fgColors[cell] = fgColor;
+        update();
     }
     else
     {
@@ -368,6 +370,7 @@ void GridWidget::setCellColor(int cell, const QColor & color)
 void GridWidget::setCellValue(int cell, const QString & value)
 {
     m_values[cell] = value;
+    update();
 }
 
 QString GridWidget::cellValue(int cell)
